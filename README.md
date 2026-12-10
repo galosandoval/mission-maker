@@ -1,47 +1,30 @@
 # Mission Maker
 
-A client-side mission planner scaffold built with Vite, React, and TypeScript.
+Plan a walking mission by placing waypoints, reviewing the route, and saving the plan in your browser.
 
 ## Run locally
 
-Use Node.js 24 and npm.
+Use Node.js 24 and npm. From a fresh checkout, run:
 
 ```sh
 npm ci
+cp .env.example .env.local
+```
+
+Set `VITE_MAPBOX_ACCESS_TOKEN` in `.env.local` to a public Mapbox token (`pk.…`). If the token has URL restrictions, allow the local app URL. Use a separate public token restricted to the deployed URL for production. [Mapbox token guidance](https://docs.mapbox.com/help/dive-deeper/how-to-use-mapbox-securely/#access-tokens)
+
+```sh
 npm run dev
 ```
 
-Run `npm run lint` to check lint rules and `npm run build` to type-check and build the app.
+Open http://localhost:5173 or the URL Vite prints if that port is busy. To try the flow, start a new mission, place two waypoints, review the walking route, and save. Run `npm run lint` for lint checks and `npm run build` to type-check and build.
 
-## Mapbox configuration
+## Design decisions
 
-The mission workspace uses Mapbox GL JS and reads `VITE_MAPBOX_ACCESS_TOKEN`
-at build time.
+- **Guide one waypoint at a time.** A new mission opens in placement mode, so the first decision is where to start. After each placement, the same map is available for exploring. The guide prompts for route review as soon as two waypoints are available.
+- **Keep the map central.** The first implementation used coordinate fields. Map placement made it easier to choose points in context, and the fields stayed available for precise and keyboard entry. The saved list sits beside the map on desktop and opens from **Missions** on mobile to preserve map space.
+- **Save explicitly.** Users can try edits before committing them, and switching missions with unsaved changes prompts them to save, discard, or keep editing. A single waypoint is enough to save a new mission, even if routing is unavailable. The trade-off is that users need to save before closing or refreshing the page.
 
-1. Create a dedicated Mapbox public token with only the public scopes required
-   by the map, such as `styles:read` and `fonts:read`.
-2. Set URL restrictions for the actual origin used by the app. Use a development
-   token restricted to `http://localhost:5173` and a separate token restricted
-   to the deployed app URL.
-3. Copy `.env.example` to `.env.local` and set `VITE_MAPBOX_ACCESS_TOKEN`
-   to the development token. Set the deployment token in the build environment.
+## Assumptions and next steps
 
-Vite exposes `VITE_` values in the browser bundle. Use only a dedicated public
-token beginning with `pk.` in this variable. Keep secret tokens out of client
-configuration and source control.
-
-After setting the token, restart Vite, open the configured local URL, and check
-that the map loads and responds to pan and zoom. Repeat on the deployed URL
-after building with the deployment token.
-
-[Mapbox access token guidance](https://docs.mapbox.com/help/dive-deeper/how-to-use-mapbox-securely/#access-tokens)
-
-## Assumptions
-
-The planner will run without a backend. Saved missions will live in the current
-browser using local storage.
-
-## With more time
-
-Mission JSON import and export would let users back up and transfer their plans
-between browsers.
+Missions are single-user plans stored in the current browser. Waypoints are visited in placement order, and the map and walking directions depend on Mapbox and an internet connection. With more time, I would add JSON import and export so users can back up missions and move them between browsers.
