@@ -1,52 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { FormEvent } from "react";
-import { z } from "zod";
 import { MissionMap } from "./MissionMap";
-
-const waypointSchema = z.object({
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-});
-
-const missionSchema = z.object({
-  id: z.string(),
-  number: z.number().int().positive(),
-  name: z.string(),
-  waypoints: z.array(waypointSchema),
-});
-
-type Waypoint = z.infer<typeof waypointSchema>;
-type Mission = z.infer<typeof missionSchema>;
-type Destination = string;
-
-const storagePrefix = "mission-maker.mission.";
-
-function readMissions(): Mission[] {
-  const missions: Mission[] = [];
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(storagePrefix)) continue;
-      const mission = parseStoredMission(localStorage.getItem(key));
-      if (mission) missions.push(mission);
-    }
-  } catch {
-    return missions;
-  }
-  return missions.sort((left, right) => left.number - right.number);
-}
-
-function parseStoredMission(serialized: string | null) {
-  if (serialized === null) return;
-  try {
-    const result = missionSchema.safeParse(JSON.parse(serialized));
-    if (result.success) return result.data;
-  } catch {
-    return;
-  }
-}
+import { getMissionStatus, useMissionPlanner } from "./mission-planner";
+import type { Destination, Mission, Waypoint } from "./mission-planner";
 
 function App() {
   const planner = useMissionPlanner();
+  const { saved, canSave, dirty } = getMissionStatus(planner);
+  const unsaved = planner.mission && (dirty || !saved) ? "Unsaved changes." : "";
+  const status = [planner.notice, unsaved].filter(Boolean).join(" ");
   const missionsSheet = useRef<HTMLDialogElement>(null);
   const switchDialog = useRef<HTMLDialogElement>(null);
 
@@ -102,20 +64,13 @@ function App() {
               </label>
               <button
                 className="primary"
-                disabled={!planner.canSave}
+                disabled={!canSave}
                 onClick={planner.save}
               >
                 Save
               </button>
             </div>
-            <WaypointEditor
-              key={planner.mission.id}
-              waypoints={planner.mission.waypoints}
-              placing={planner.placing}
-              onArm={planner.armPlacement}
-              onPlace={planner.place}
-              onRemove={planner.remove}
-            />
+            <WaypointEditor key={planner.mission.id} />
           </>
         ) : (
           <div className="start">
@@ -128,7 +83,7 @@ function App() {
             </button>
           </div>
         )}
-        <p role="status">{planner.status}</p>
+        <p role="status">{status}</p>
         {planner.error && planner.pending === null && (
           <p role="alert">{planner.error}</p>
         )}
@@ -151,7 +106,7 @@ function App() {
           <button onClick={planner.discardAndSwitch}>Discard and switch</button>
           <button
             className="primary"
-            disabled={!planner.canSave}
+            disabled={!canSave}
             onClick={planner.saveAndSwitch}
           >
             Save and switch
@@ -196,30 +151,16 @@ function MissionList({
   );
 }
 
-function WaypointEditor({
-  waypoints,
-  placing,
-  onArm,
-  onPlace,
-  onRemove,
-}: {
-  waypoints: Waypoint[];
-  placing: boolean;
-  onArm: () => void;
-  onPlace: (waypoint: Waypoint) => void;
-  onRemove: (index: number) => void;
-}) {
-  function submitWaypoint(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    onPlace({
-      latitude: Number(fields.get("latitude")),
-      longitude: Number(fields.get("longitude")),
-    });
-  }
+function WaypointEditor() {
+  const { mission, placement, armPlacement, armMove, remove, cancelPlacement, place } =
+    useMissionPlanner();
+  if (!mission) return null;
 
-  const placementPrompt =
-    waypoints.length === 0 ? "Place your first waypoint" : "Place a waypoint";
+  const { waypoints } = mission;
+  const moving = placement?.kind === "move" ? placement.index : null;
+  let prompt = "Place a waypoint";
+  if (moving !== null) prompt = `Move waypoint ${moving + 1}`;
+  else if (waypoints.length === 0) prompt = "Place your first waypoint";
 
   return (
     <section className="waypoints" aria-label="Waypoints">
@@ -227,185 +168,75 @@ function WaypointEditor({
       <ol>
         {waypoints.map(({ latitude, longitude }, index) => (
           <li key={index}>
-            <span>
-              {latitude}, {longitude}
-            </span>
-            <button
-              aria-label={`Remove waypoint ${index + 1}`}
-              onClick={() => onRemove(index)}
-            >
-              Remove
-            </button>
+            <div className="waypoint-row">
+              <span>{latitude}, {longitude}</span>
+              <button aria-label={`Move waypoint ${index + 1}`} onClick={() => armMove(index)}>
+                Move
+              </button>
+              <button aria-label={`Remove waypoint ${index + 1}`} onClick={() => remove(index)}>
+                Remove
+              </button>
+            </div>
           </li>
         ))}
       </ol>
-      {placing ? (
-        <form onSubmit={submitWaypoint}>
-          <h3>{placementPrompt}</h3>
-          <div className="coordinates">
-            <label>
-              Latitude
-              <input
-                name="latitude"
-                type="number"
-                min="-90"
-                max="90"
-                step="any"
-                required
-              />
-            </label>
-            <label>
-              Longitude
-              <input
-                name="longitude"
-                type="number"
-                min="-180"
-                max="180"
-                step="any"
-                required
-              />
-            </label>
-          </div>
-          <button className="primary">Place waypoint</button>
-        </form>
+      {placement ? (
+        <WaypointCoordinates
+          key={moving === null ? "add" : `move-${moving}`}
+          prompt={prompt}
+          waypoint={moving === null ? undefined : waypoints[moving]}
+          onSubmit={place}
+          onCancel={cancelPlacement}
+        />
       ) : (
-        <button onClick={onArm}>Add waypoint</button>
+        <button onClick={armPlacement}>Add waypoint</button>
       )}
     </section>
   );
 }
 
-function useMissionPlanner() {
-  const [missions, setMissions] = useState(readMissions);
-  const [mission, setMission] = useState<Mission | null>(null);
-  const [placing, setPlacing] = useState(false);
-  const [pending, setPending] = useState<Destination | null>(null);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+function WaypointCoordinates({
+  prompt,
+  waypoint,
+  onSubmit,
+  onCancel,
+}: {
+  prompt: string;
+  waypoint: Waypoint | undefined;
+  onSubmit: (waypoint: Waypoint) => void;
+  onCancel: () => void;
+}) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    onSubmit({
+      latitude: Number(fields.get("latitude")),
+      longitude: Number(fields.get("longitude")),
+    });
+  }
 
-  const saved = missions.find((candidate) => candidate.id === mission?.id);
-  const canSave = Boolean(
-    mission?.name.trim() && (saved || mission.waypoints.length > 0),
+  return (
+    <form onSubmit={submit}>
+      <h3>{prompt}</h3>
+      <p>Click the map or enter coordinates.</p>
+      <div className="coordinates">
+        <label>
+          Latitude
+          <input name="latitude" type="number" min="-90" max="90" step="any" required
+            defaultValue={waypoint?.latitude} />
+        </label>
+        <label>
+          Longitude
+          <input name="longitude" type="number" min="-180" max="180" step="any" required
+            defaultValue={waypoint?.longitude} />
+        </label>
+      </div>
+      <div className="dialog-actions">
+        <button type="submit" className="primary">{waypoint ? "Move waypoint" : "Place waypoint"}</button>
+        <button type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
   );
-  const dirty = Boolean(
-    mission &&
-    (saved
-      ? saved.name !== mission.name ||
-        JSON.stringify(saved.waypoints) !== JSON.stringify(mission.waypoints)
-      : mission.waypoints.length > 0 ||
-        mission.name !== `Mission ${mission.number}`),
-  );
-
-  function open(destination: Destination, available = missions) {
-    if (destination === "new") {
-      const number = Math.max(0, ...available.map((item) => item.number)) + 1;
-      setMission({
-        id: crypto.randomUUID(),
-        number,
-        name: `Mission ${number}`,
-        waypoints: [],
-      });
-      setPlacing(true);
-    } else {
-      setMission(available.find((item) => item.id === destination) ?? null);
-      setPlacing(false);
-    }
-    setPending(null);
-    setError("");
-    setNotice("");
-  }
-
-  function select(destination: Destination) {
-    if (destination === mission?.id) return;
-    if (dirty) {
-      setError("");
-      setPending(destination);
-      return;
-    }
-    open(destination);
-  }
-
-  function save(destination?: Destination) {
-    if (!mission || !canSave) return;
-    const latest = readMissions();
-    const nextNumber = Math.max(0, ...latest.map((item) => item.number)) + 1;
-    const number = saved ? mission.number : nextNumber;
-    const name = mission.name.trim();
-    const normalized = {
-      ...mission,
-      number,
-      name:
-        !saved && name === `Mission ${mission.number}`
-          ? `Mission ${number}`
-          : name,
-    };
-
-    try {
-      localStorage.setItem(
-        storagePrefix + mission.id,
-        JSON.stringify(normalized),
-      );
-    } catch {
-      setError("Could not save this mission. Your edits are still here.");
-      return;
-    }
-
-    const updated = readMissions();
-    setMissions(updated);
-    setMission(normalized);
-    setError("");
-    if (destination !== undefined) open(destination, updated);
-    setNotice(`${normalized.name} saved.`);
-  }
-
-  function changeMission(next: Mission) {
-    setMission(next);
-    setError("");
-    setNotice("");
-  }
-
-  function place(waypoint: Waypoint) {
-    if (!mission || !placing) return;
-    changeMission({ ...mission, waypoints: [...mission.waypoints, waypoint] });
-    setPlacing(false);
-    setNotice(`Waypoint ${mission.waypoints.length + 1} placed.`);
-  }
-
-  const unsaved = mission && (dirty || !saved) ? "Unsaved changes." : "";
-  const status = [notice, unsaved].filter(Boolean).join(" ");
-
-  return {
-    missions,
-    mission,
-    placing,
-    pending,
-    canSave,
-    error,
-    status,
-    select,
-    place,
-    save: () => save(),
-    saveAndSwitch: () => {
-      if (pending !== null) save(pending);
-    },
-    discardAndSwitch: () => {
-      if (pending !== null) open(pending);
-    },
-    cancelSwitch: () => setPending(null),
-    armPlacement: () => setPlacing(true),
-    rename: (name: string) => {
-      if (mission) changeMission({ ...mission, name });
-    },
-    remove: (index: number) => {
-      if (mission)
-        changeMission({
-          ...mission,
-          waypoints: mission.waypoints.filter(
-            (_, position) => position !== index,
-          ),
-        });
-    },
-  };
 }
 
 export default App;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Map } from 'mapbox-gl'
+import type { Map, Marker, MarkerOptions } from 'mapbox-gl'
+import { useMissionPlanner } from './mission-planner'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import './mission-map.css'
 
@@ -9,6 +10,7 @@ const loadingMessage = 'Loading map…'
 const mapLoadError = 'The map could not load. Check your connection and Mapbox token settings, then reload.'
 
 export function MissionMap() {
+  const place = useMissionPlanner((state) => state.place)
   const container = useRef<HTMLDivElement>(null)
   const [message, setMessage] = useState(loadingMessage)
 
@@ -18,6 +20,7 @@ export function MissionMap() {
 
     let disposed = false
     let map: Map | undefined
+    let unsubscribe: (() => void) | undefined
 
     async function loadMap(element: HTMLDivElement, token: string) {
       try {
@@ -38,6 +41,8 @@ export function MissionMap() {
           cooperativeGestures: true,
         })
 
+        unsubscribe = connectWaypoints(map, mapboxgl.Marker, place)
+
         let loaded = false
         map.addControl(new mapboxgl.NavigationControl())
         map.on('error', () => {
@@ -55,9 +60,10 @@ export function MissionMap() {
     void loadMap(mapContainer, publicToken)
     return () => {
       disposed = true
+      unsubscribe?.()
       map?.remove()
     }
-  }, [])
+  }, [place])
 
   const status = publicToken
     ? message
@@ -69,4 +75,48 @@ export function MissionMap() {
       {status && <p className="mission-map-status" role="status">{status}</p>}
     </section>
   )
+}
+
+function connectWaypoints(
+  map: Map,
+  WaypointMarker: new (options: MarkerOptions) => Marker,
+  place: ReturnType<typeof useMissionPlanner.getState>['place'],
+) {
+  const canvas = map.getCanvas()
+  let markers: Marker[] = []
+
+  function syncWaypoints(
+    state: ReturnType<typeof useMissionPlanner.getState>,
+    previous?: ReturnType<typeof useMissionPlanner.getState>,
+  ) {
+    if (!previous || state.placement !== previous.placement) {
+      canvas.classList.toggle('mission-map-placing', state.placement !== null)
+    }
+
+    const waypoints = state.mission?.waypoints
+    if (previous && waypoints === previous.mission?.waypoints) return
+
+    markers.forEach((marker) => marker.remove())
+    markers = (waypoints ?? []).map(({ latitude, longitude }, index) => {
+      const pin = document.createElement('span')
+      pin.className = 'mission-map-waypoint'
+      pin.textContent = String(index + 1)
+      pin.setAttribute('aria-hidden', 'true')
+      return new WaypointMarker({ element: pin })
+        .setLngLat([longitude, latitude])
+        .addTo(map)
+    })
+  }
+
+  map.on('click', ({ lngLat }) => {
+    const { lat, lng } = lngLat.wrap()
+    place({ latitude: lat, longitude: lng })
+  })
+  syncWaypoints(useMissionPlanner.getState())
+  const unsubscribe = useMissionPlanner.subscribe(syncWaypoints)
+
+  return () => {
+    unsubscribe()
+    markers.forEach((marker) => marker.remove())
+  }
 }

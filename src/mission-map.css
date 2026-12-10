@@ -25,3 +25,21 @@
   width: 44px;
   height: 44px;
 }
+
+.mission-map .mission-map-placing {
+  cursor: crosshair;
+}
+
+.mission-map .mission-map-waypoint {
+  display: grid;
+  place-items: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding-inline: .25rem;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--accent);
+  color: white;
+  font-weight: 700;
+  pointer-events: none;
+}
