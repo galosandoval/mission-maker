@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import type { FormEvent } from "react";
 import { MissionMap } from "./MissionMap";
 import { getMissionStatus, useMissionPlanner } from "./mission-planner";
-import type { Destination, Mission, Waypoint } from "./mission-planner";
+import type { Destination } from "./mission-planner";
+import type { Mission, Waypoint } from "./mission-storage";
 
 function App() {
   const planner = useMissionPlanner();

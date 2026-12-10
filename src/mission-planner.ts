@@ -1,48 +1,8 @@
 import { create } from "zustand";
-import { z } from "zod";
+import { loadMissions, saveMission, waypointSchema } from "./mission-storage";
+import type { Mission, Waypoint } from "./mission-storage";
 
-const waypointSchema = z.object({
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-});
-
-const missionSchema = z.object({
-  id: z.string(),
-  number: z.number().int().positive(),
-  name: z.string(),
-  waypoints: z.array(waypointSchema),
-});
-
-export type Waypoint = z.infer<typeof waypointSchema>;
-export type Mission = z.infer<typeof missionSchema>;
 export type Destination = string;
-
-const storagePrefix = "mission-maker.mission.";
-
-function readMissions(): Mission[] {
-  const missions: Mission[] = [];
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(storagePrefix)) continue;
-      const mission = parseStoredMission(localStorage.getItem(key));
-      if (mission) missions.push(mission);
-    }
-  } catch {
-    return missions;
-  }
-  return missions.sort((left, right) => left.number - right.number);
-}
-
-function parseStoredMission(serialized: string | null) {
-  if (serialized === null) return;
-  try {
-    const result = missionSchema.safeParse(JSON.parse(serialized));
-    if (result.success) return result.data;
-  } catch {
-    return;
-  }
-}
-
 
 type Placement = { kind: "add" } | { kind: "move"; index: number };
 
@@ -72,7 +32,7 @@ export function getMissionStatus({
 }: Pick<MissionPlanner, "mission" | "missions">) {
   const saved = missions.find((candidate) => candidate.id === mission?.id);
   const canSave = Boolean(
-    mission?.name.trim() && (saved || mission.waypoints.length > 0),
+    mission && (saved || mission.waypoints.length > 0),
   );
   const dirty = Boolean(
     mission &&
@@ -85,19 +45,37 @@ export function getMissionStatus({
   return { saved, canSave, dirty };
 }
 
+function createMissionId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
+}
+
 export const useMissionPlanner = create<MissionPlanner>((set, get) => {
-  function open(destination: Destination, available = get().missions) {
+  function open(destination: Destination, available = get().missions, notice = "") {
     let mission = available.find((item) => item.id === destination) ?? null;
     if (destination === "new") {
       const number = Math.max(0, ...available.map((item) => item.number)) + 1;
-      mission = { id: crypto.randomUUID(), number, name: `Mission ${number}`, waypoints: [] };
+      mission = { id: createMissionId(), number, name: `Mission ${number}`, waypoints: [] };
     }
     set({
+      missions: available,
       mission,
       placement: destination === "new" ? { kind: "add" } : null,
       pending: null,
       error: "",
-      notice: "",
+      notice,
     });
   }
 
@@ -106,31 +84,19 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
     const { mission } = state;
     const { saved, canSave } = getMissionStatus(state);
     if (!mission || !canSave) return;
-    const latest = readMissions();
-    const nextNumber = Math.max(0, ...latest.map((item) => item.number)) + 1;
-    const number = saved ? mission.number : nextNumber;
-    const name = mission.name.trim();
-    const normalized = {
-      ...mission,
-      number,
-      name: !saved && name === `Mission ${mission.number}` ? `Mission ${number}` : name,
-    };
-
-    try {
-      localStorage.setItem(storagePrefix + mission.id, JSON.stringify(normalized));
-    } catch {
-      set({ error: "Could not save this mission. Your edits are still here." });
+    const result = saveMission(mission, !saved);
+    if (!result) {
+      set({ error: "Could not save this mission. Your edits are still here.", notice: "" });
       return;
     }
 
-    const missions = readMissions();
-    set({ missions, mission: normalized, error: "" });
-    if (destination !== undefined) open(destination, missions);
-    set({ notice: `${normalized.name} saved.` });
+    const notice = `${result.mission.name} saved.`;
+    if (destination !== undefined) open(destination, result.missions, notice);
+    else set({ ...result, error: "", notice });
   }
 
   return {
-    missions: readMissions(),
+    missions: loadMissions(),
     mission: null,
     placement: null,
     pending: null,

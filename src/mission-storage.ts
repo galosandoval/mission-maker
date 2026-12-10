@@ -1,0 +1,78 @@
+import { z } from "zod";
+
+export const waypointSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+
+const missionSchema = z.object({
+  id: z.string(),
+  number: z.number().int().positive(),
+  name: z.string(),
+  waypoints: z.array(waypointSchema),
+});
+
+export type Mission = z.infer<typeof missionSchema>;
+export type Waypoint = z.infer<typeof waypointSchema>;
+
+const storagePrefix = "mission-maker.mission.";
+
+export function loadMissions(): Mission[] {
+  try {
+    return readMissions(localStorage);
+  } catch {
+    return [];
+  }
+}
+
+export function saveMission(mission: Mission, isDraft: boolean) {
+  try {
+    const storage = localStorage;
+    const missions = readMissions(storage);
+    const number = isDraft
+      ? Math.max(0, ...missions.map((item) => item.number)) + 1
+      : mission.number;
+    const name = mission.name.trim();
+    const useDefaultName = !name || (isDraft && name === `Mission ${mission.number}`);
+    const result = missionSchema.safeParse({
+      ...mission,
+      number,
+      name: useDefaultName ? `Mission ${number}` : name,
+    });
+    if (!result.success) return;
+
+    const saved = result.data;
+    const updated = missions
+      .filter((item) => item.id !== saved.id)
+      .concat(saved)
+      .sort(compareMissionNumbers);
+    storage.setItem(storagePrefix + saved.id, JSON.stringify(saved));
+    return { mission: saved, missions: updated };
+  } catch {
+    return;
+  }
+}
+
+function readMissions(storage: Storage) {
+  const missions: Mission[] = [];
+  for (const key of Object.keys(storage)) {
+    if (!key.startsWith(storagePrefix)) continue;
+    const mission = parseStoredMission(storage.getItem(key));
+    if (mission && key === storagePrefix + mission.id) missions.push(mission);
+  }
+  return missions.sort(compareMissionNumbers);
+}
+
+function parseStoredMission(serialized: string | null) {
+  if (serialized === null) return;
+  try {
+    const result = missionSchema.safeParse(JSON.parse(serialized));
+    if (result.success) return result.data;
+  } catch {
+    return;
+  }
+}
+
+function compareMissionNumbers(left: Mission, right: Mission) {
+  return left.number - right.number;
+}
