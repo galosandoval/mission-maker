@@ -72,5 +72,5 @@ dialog p { margin-block: .5rem .85rem; }
   .topbar { grid-column: 1 / -1; }
   .desktop-missions { display: block; padding: 1rem; background: var(--panel); border-inline-end: 1px solid var(--line); }
   .mobile-missions { display: none; }
-  .workspace { width: 100%; max-width: 55rem; padding: 1.5rem; }
+  .workspace { width: 100%; padding: 1.5rem; }
 }

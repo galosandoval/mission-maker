@@ -15,8 +15,8 @@ Run `npm run lint` to check lint rules and `npm run build` to type-check and bui
 
 ## Mapbox configuration
 
-The starter renders an app shell. The map will read `VITE_MAPBOX_ACCESS_TOKEN`
-when the Mapbox integration is added.
+The mission workspace uses Mapbox GL JS and reads `VITE_MAPBOX_ACCESS_TOKEN`
+at build time.
 
 1. Create a dedicated Mapbox public token with only the public scopes required
    by the map, such as `styles:read` and `fonts:read`.
@@ -29,6 +29,10 @@ when the Mapbox integration is added.
 Vite exposes `VITE_` values in the browser bundle. Use only a dedicated public
 token beginning with `pk.` in this variable. Keep secret tokens out of client
 configuration and source control.
+
+After setting the token, restart Vite, open the configured local URL, and check
+that the map loads and responds to pan and zoom. Repeat on the deployed URL
+after building with the deployment token.
 
 [Mapbox access token guidance](https://docs.mapbox.com/help/dive-deeper/how-to-use-mapbox-securely/#access-tokens)
 
