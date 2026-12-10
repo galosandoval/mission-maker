@@ -1,8 +1,10 @@
 import { z } from "zod";
 
+export const missionNameSchema = z.string().trim().min(1, "Enter a mission name.");
+
 export const waypointSchema = z.object({
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
+  latitude: z.number().min(-90, "Enter a latitude from −90 to 90.").max(90, "Enter a latitude from −90 to 90."),
+  longitude: z.number().min(-180, "Enter a longitude from −180 to 180.").max(180, "Enter a longitude from −180 to 180."),
 });
 
 const missionSchema = z.object({
@@ -32,12 +34,13 @@ export function saveMission(mission: Mission, isDraft: boolean) {
     const number = isDraft
       ? Math.max(0, ...missions.map((item) => item.number)) + 1
       : mission.number;
-    const name = mission.name.trim();
-    const useDefaultName = !name || (isDraft && name === `Mission ${mission.number}`);
+    const name = missionNameSchema.safeParse(mission.name);
+    if (!name.success) return;
+    const useDefaultName = isDraft && name.data === `Mission ${mission.number}`;
     const result = missionSchema.safeParse({
       ...mission,
       number,
-      name: useDefaultName ? `Mission ${number}` : name,
+      name: useDefaultName ? `Mission ${number}` : name.data,
     });
     if (!result.success) return;
 

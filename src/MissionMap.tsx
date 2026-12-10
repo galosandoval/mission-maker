@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Map, Marker, MarkerOptions } from 'mapbox-gl'
+import type { LngLatLike, Map, Marker, MarkerOptions } from 'mapbox-gl'
 import { useMissionPlanner } from './mission-planner'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import './mission-map.css'
@@ -77,6 +77,11 @@ export function MissionMap() {
 
         let loaded = false
         map.addControl(new mapboxgl.NavigationControl())
+        map.addControl(new mapboxgl.GeolocateControl({
+          trackUserLocation: true,
+          showUserLocation: true,
+          showAccuracyCircle: true,
+        }))
         map.on('error', () => {
           if (!loaded) setMessage(mapLoadError)
         })
@@ -103,13 +108,11 @@ export function MissionMap() {
     : 'Set VITE_MAPBOX_ACCESS_TOKEN to a Mapbox public token to display the map.'
 
   return (
-    <>
-      <section className="mission-map" aria-label="Mission map">
-        <div className="mission-map-canvas" ref={container} />
-        {status && <p className="mission-map-status" role="status">{status}</p>}
-      </section>
+    <section className="mission-map" aria-label="Mission map">
+      <div className="mission-map-canvas" ref={container} />
+      {status && <p className="mission-map-status" role="status">{status}</p>}
       <p role="status" className="walking-route-status">{routeStatus}</p>
-    </>
+    </section>
   )
 }
 
@@ -130,18 +133,30 @@ function connectWaypoints(
     }
 
     const waypoints = state.mission?.waypoints
-    if (previous && waypoints === previous.mission?.waypoints) return
+    const waypointsChanged = waypoints !== previous?.mission?.waypoints
+    if (waypointsChanged) {
+      markers.forEach((marker) => marker.remove())
+      markers = (waypoints ?? []).map(({ latitude, longitude }, index) => {
+        const pin = document.createElement('span')
+        pin.className = 'mission-map-waypoint'
+        pin.textContent = String(index + 1)
+        pin.setAttribute('aria-hidden', 'true')
+        return new WaypointMarker({ element: pin }).setLngLat([longitude, latitude]).addTo(map)
+      })
+    }
 
-    markers.forEach((marker) => marker.remove())
-    markers = (waypoints ?? []).map(({ latitude, longitude }, index) => {
-      const pin = document.createElement('span')
-      pin.className = 'mission-map-waypoint'
-      pin.textContent = String(index + 1)
-      pin.setAttribute('aria-hidden', 'true')
-      return new WaypointMarker({ element: pin })
-        .setLngLat([longitude, latitude])
-        .addTo(map)
-    })
+    if (waypointsChanged || state.placement !== previous?.placement) {
+      const moving = state.placement?.kind === 'move' ? state.placement.index : null
+      markers.forEach((marker, index) => {
+        marker.getElement().classList.toggle('mission-map-waypoint-active', index === moving)
+      })
+      const activeMarker = moving === null ? undefined : markers[moving]
+      const activeOffscreen = activeMarker && !map.getBounds()?.contains(activeMarker.getLngLat())
+      const missionChanged = state.mission?.id !== previous?.mission?.id
+      if (waypointsChanged || activeOffscreen) {
+        frameWaypoints(map, markers, missionChanged || Boolean(activeOffscreen))
+      }
+    }
   }
 
   map.on('click', ({ lngLat }) => {
@@ -155,6 +170,21 @@ function connectWaypoints(
     unsubscribe()
     markers.forEach((marker) => marker.remove())
   }
+}
+
+function frameWaypoints(map: Map, markers: Marker[], missionChanged: boolean) {
+  if (markers.length === 0) return
+  const points = markers.map((marker) => marker.getLngLat())
+  const bounds = map.getBounds()
+  if (!missionChanged && points.every((point) => bounds?.contains(point))) return
+
+  const origin = points[0].lng
+  const longitudes = points.map(({ lng }) => origin + ((lng - origin + 540) % 360) - 180)
+  const latitudes = points.map(({ lat }) => lat)
+  const southwest: LngLatLike = [Math.min(...longitudes), Math.min(...latitudes)]
+  const northeast: LngLatLike = [Math.max(...longitudes), Math.max(...latitudes)]
+  const padding = Math.min(48, map.getCanvas().clientHeight / 5)
+  map.fitBounds([southwest, northeast], { padding, maxZoom: 16, duration: 0 })
 }
 
 function useWalkingRoute() {

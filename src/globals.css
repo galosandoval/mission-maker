@@ -1,0 +1,92 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--secondary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--secondary);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--ring);
+}
+
+:root {
+  font-family: "Avenir Next", system-ui, sans-serif;
+  color: var(--foreground);
+  background: var(--page);
+  --page: #e6ece4;
+  --background: #f9fbf4;
+  --foreground: #192f3a;
+  --primary: #235d54;
+  --primary-foreground: #fff;
+  --secondary: #dce9dc;
+  --muted-foreground: #485e64;
+  --destructive: #a12631;
+  --border: #a5b9ae;
+  --ring: #294db5;
+}
+
+@layer base {
+  *, ::before, ::after { border-color: var(--border); }
+
+  :is(button, input, a, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  [data-slot="button"], [data-slot="input"] { min-height: 44px; }
+  [data-slot="button"]:not(:disabled) { cursor: pointer; }
+}
+
+@layer components {
+  .field-panel {
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--background);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-state][data-slot] { animation-duration: 0s !important; }
+}
+
+.mission-workspace {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.mission-editor {
+  min-height: 0;
+  overflow: auto;
+}
+
+.mission-editor-header {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+
+@media (min-height: 32rem) {
+  .mission-editor { scroll-padding-block-start: 7.5rem; }
+  .mission-editor-header { position: sticky; top: 0; z-index: 1; }
+}
+
+@media (min-width: 64rem) {
+  .mission-workspace {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(18rem, 22rem);
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+}

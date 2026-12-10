@@ -1,8 +1,9 @@
 .mission-map {
   position: relative;
-  height: clamp(18rem, 55dvh, 42rem);
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 10px;
   background: #dcece1;
 }
@@ -18,7 +19,7 @@
   max-width: min(32rem, calc(100% - 6rem));
   padding: .5rem .75rem;
   border-radius: 6px;
-  background: var(--panel);
+  background: var(--background);
 }
 
 .mission-map .mapboxgl-ctrl-group button {
@@ -38,13 +39,28 @@
   padding-inline: .25rem;
   border: 2px solid white;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--primary);
   color: white;
   font-weight: 700;
   pointer-events: none;
 }
 
-.walking-route-status:empty {
-  position: absolute;
-  margin: 0;
+.mission-map .mission-map-waypoint-active {
+  z-index: 1;
+  background: #294db5;
+  outline: 3px solid #294db5;
 }
+
+.walking-route-status {
+  position: absolute;
+  bottom: 2rem;
+  left: 0.75rem;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--background);
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+
+.walking-route-status:empty { padding: 0; }
