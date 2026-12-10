@@ -43,3 +43,8 @@
   font-weight: 700;
   pointer-events: none;
 }
+
+.walking-route-status:empty {
+  position: absolute;
+  margin: 0;
+}

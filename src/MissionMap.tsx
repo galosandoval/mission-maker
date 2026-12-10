@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { z } from 'zod'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Map, Marker, MarkerOptions } from 'mapbox-gl'
 import { useMissionPlanner } from './mission-planner'
 import 'mapbox-gl/dist/mapbox-gl.css'
@@ -6,13 +8,37 @@ import './mission-map.css'
 
 const accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN?.trim()
 const publicToken = accessToken?.startsWith('pk.') ? accessToken : undefined
+const walkingProfile = 'mapbox/walking'
+const maxRouteWaypoints = 25
+const routeLayerId = 'walking-route'
+const walkingRouteGeometry = z.object({
+  type: z.literal('LineString'),
+  coordinates: z.array(z.tuple([z.number(), z.number()])).min(2),
+})
+
+const directionsResponse = z.object({
+  code: z.string(),
+  routes: z.array(z.object({
+    geometry: walkingRouteGeometry,
+  })).optional(),
+})
+type WalkingRoute = z.infer<typeof walkingRouteGeometry>
+
 const loadingMessage = 'Loading map…'
 const mapLoadError = 'The map could not load. Check your connection and Mapbox token settings, then reload.'
 
 export function MissionMap() {
+  const { route, status: routeStatus } = useWalkingRoute()
+  const routeMap = useRef<Map | null>(null)
+  const currentRoute = useRef(route)
   const place = useMissionPlanner((state) => state.place)
   const container = useRef<HTMLDivElement>(null)
   const [message, setMessage] = useState(loadingMessage)
+
+  useLayoutEffect(() => {
+    currentRoute.current = route
+    if (routeMap.current) drawWalkingRoute(routeMap.current, route)
+  }, [route])
 
   useEffect(() => {
     const mapContainer = container.current
@@ -43,6 +69,12 @@ export function MissionMap() {
 
         unsubscribe = connectWaypoints(map, mapboxgl.Marker, place)
 
+        const missionMap = map
+        missionMap.once('load', () => {
+          routeMap.current = missionMap
+          drawWalkingRoute(missionMap, currentRoute.current)
+        })
+
         let loaded = false
         map.addControl(new mapboxgl.NavigationControl())
         map.on('error', () => {
@@ -60,6 +92,7 @@ export function MissionMap() {
     void loadMap(mapContainer, publicToken)
     return () => {
       disposed = true
+      routeMap.current = null
       unsubscribe?.()
       map?.remove()
     }
@@ -70,10 +103,13 @@ export function MissionMap() {
     : 'Set VITE_MAPBOX_ACCESS_TOKEN to a Mapbox public token to display the map.'
 
   return (
-    <section className="mission-map" aria-label="Mission map">
-      <div className="mission-map-canvas" ref={container} />
-      {status && <p className="mission-map-status" role="status">{status}</p>}
-    </section>
+    <>
+      <section className="mission-map" aria-label="Mission map">
+        <div className="mission-map-canvas" ref={container} />
+        {status && <p className="mission-map-status" role="status">{status}</p>}
+      </section>
+      <p role="status" className="walking-route-status">{routeStatus}</p>
+    </>
   )
 }
 
@@ -119,4 +155,65 @@ function connectWaypoints(
     unsubscribe()
     markers.forEach((marker) => marker.remove())
   }
+}
+
+function useWalkingRoute() {
+  const waypoints = useMissionPlanner((state) => state.mission?.waypoints)
+  const coordinates = waypoints?.map(({ longitude, latitude }) => [longitude, latitude]) ?? []
+  const query = useQuery({
+    queryKey: ['directions', walkingProfile, coordinates] as const,
+    enabled: Boolean(publicToken) && coordinates.length >= 2 && coordinates.length <= maxRouteWaypoints,
+    queryFn: async ({ queryKey: [, profile, points], signal }) => {
+      if (!publicToken) throw new Error('Mapbox public token is missing.')
+      const path = points.map((point) => point.join(',')).join(';')
+      const parameters = new URLSearchParams({
+        access_token: publicToken,
+        geometries: 'geojson',
+        overview: 'full',
+      })
+      const response = await fetch(
+        `https://api.mapbox.com/directions/v5/${profile}/${path}?${parameters}`,
+        { signal },
+      )
+      if (!response.ok) throw new Error(`Directions request failed (${response.status}).`)
+
+      const { code, routes } = directionsResponse.parse(await response.json())
+      if (code === 'NoRoute' || code === 'NoSegment') return null
+      if (code !== 'Ok') throw new Error(`Directions returned ${code}.`)
+      return routes?.[0]?.geometry ?? null
+    },
+    retry: false,
+    staleTime: 60_000,
+  })
+
+  if (coordinates.length < 2) return { status: '' }
+  if (coordinates.length > maxRouteWaypoints) {
+    return { status: `No walking route available. Mapbox supports up to ${maxRouteWaypoints} waypoints.` }
+  }
+  if (!publicToken) return { status: 'No walking route available without a Mapbox public token.' }
+  if (query.isError) return { status: 'Could not load the walking route.' }
+  if (query.isPaused) return { route: query.data, status: 'Walking route update is waiting for a connection.' }
+  if (query.isFetching) return { route: query.data, status: 'Loading walking route…' }
+  if (!query.data) return { status: 'No walking route available for these waypoints.' }
+  return { route: query.data, status: 'Walking route ready.' }
+}
+
+function drawWalkingRoute(map: Map, route: WalkingRoute | null | undefined) {
+  if (map.getLayer(routeLayerId)) {
+    map.removeLayer(routeLayerId)
+    map.removeSource(routeLayerId)
+  }
+  if (!route) return
+
+  map.addSource(routeLayerId, {
+    type: 'geojson',
+    data: { type: 'Feature', properties: {}, geometry: route },
+  })
+  map.addLayer({
+    id: routeLayerId,
+    type: 'line',
+    source: routeLayerId,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#1457c5', 'line-width': 5 },
+  })
 }
