@@ -1,16 +1,5 @@
-import {
-  ChevronDown,
-  Compass,
-  FileDown,
-  Import,
-  Layers,
-  Loader2,
-  Plus,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { Compass, Import, Layers, Loader2, Plus, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -27,7 +16,6 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
 import { Item } from "@/components/ui/item";
 import {
   Sheet,
@@ -37,87 +25,28 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { ConfirmationDialog } from "./ConfirmationDialog";
 import { MissionMap } from "./MissionMap";
-import { WaypointEditor } from "./WaypointEditor";
 import { getMissionStatus, useMissionPlanner } from "./mission-planner";
 import type { Destination } from "./mission-planner";
 import { missionNameSchema, parseMissionFile } from "./mission-storage";
-import type { Mission } from "./mission-storage";
+import { MissionEditor } from "./MissionEditor";
 
 function App() {
   const planner = useMissionPlanner();
   const [editorCollapsed, setEditorCollapsed] = useState(false);
-  const [nameChecked, setNameChecked] = useState(false);
-  const switchOrigin = useRef<{
-    button: HTMLButtonElement | null;
-    missionId: string | undefined;
-  }>(null);
-  const nameInput = useRef<HTMLInputElement>(null);
-  const editor = useRef<HTMLElement>(null);
+  const status = getMissionStatus(planner);
+  const { mission, pending, error } = planner;
   const {
-    select,
-    rename,
-    cancelSwitch,
+    choose,
+    saveAndSwitch,
     discardAndSwitch,
-    resetChanges,
-    mission,
-    save: saveMission,
-    saveAndSwitch: saveBeforeSwitch,
-  } = planner;
-  const {
-    canSave,
-    dirty,
-    saved,
-    exportableMission,
-    label: missionStatus,
-  } = getMissionStatus(planner);
-  const name = missionNameSchema.safeParse(planner.mission?.name ?? "");
-  const nameError = nameChecked ? name.error?.issues[0]?.message : undefined;
-
-  const missionId = mission?.id;
-  const resetLabel = saved ? "Restore last save" : "Reset draft";
-  const importing =
-    planner.pending !== null && typeof planner.pending !== "string";
-  useLayoutEffect(() => {
-    if (missionId) editor.current?.focus();
-  }, [missionId]);
-
-  function choose(destination: Destination, origin: HTMLButtonElement | null) {
-    switchOrigin.current = {
-      button: origin,
-      missionId: useMissionPlanner.getState().mission?.id,
-    };
-    select(destination);
-    if (useMissionPlanner.getState().pending === null) {
-      setNameChecked(false);
-      setEditorCollapsed(false);
-    }
-  }
-
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!canSave) return;
-    setNameChecked(true);
-    if (name.success) saveMission();
-    else nameInput.current?.focus();
-  }
-
-  function saveAndSwitch() {
-    setNameChecked(true);
-    if (!name.success) return;
-    saveBeforeSwitch();
-    if (useMissionPlanner.getState().pending === null) {
-      setNameChecked(false);
-      setEditorCollapsed(false);
-    }
-  }
-
-  function downloadMission() {
-    const { exportableMission } = getMissionStatus(useMissionPlanner.getState());
-    if (!exportableMission || exportableMission.id !== missionId) return;
-    exportMission(exportableMission);
-  }
+    restoreFocus,
+    editor,
+    nameInput,
+    nameError,
+    validateName,
+    clearNameValidation,
+  } = useMissionSelection(planner, () => setEditorCollapsed(false));
 
   return (
     <div className="mission-shell">
@@ -140,191 +69,152 @@ function App() {
       <main className="mission-workspace">
         <MissionMap drawerCollapsed={editorCollapsed} />
         {mission ? (
-          <div className="mission-details">
-            <p
-              role="status"
-              className="mission-status flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
-            >
-              <span className="shrink-0 font-semibold text-foreground">
-                {missionStatus}
-              </span>
-              {planner.notice && (
-                <span className="min-w-0">{planner.notice}</span>
-              )}
-            </p>
-            <section
-              key={mission.id}
-              ref={editor}
-              tabIndex={-1}
-              aria-label="Mission editor"
-              className="mission-editor field-panel shadow-sm"
-            >
-              <form
-                noValidate
-                onSubmit={save}
-                className="mission-editor-header"
-                data-collapsed={editorCollapsed}
-              >
-                <Input
-                  id="mission-name"
-                  ref={nameInput}
-                  required
-                  aria-label="Mission name"
-                  aria-invalid={nameError ? true : undefined}
-                  aria-describedby={
-                    nameError ? "mission-name-error" : undefined
-                  }
-                  className="mission-name-input h-11 px-2 text-base font-medium md:text-base"
-                  value={mission.name}
-                  onChange={(event) => rename(event.target.value)}
-                />
-                <Button
-                  type="submit"
-                  disabled={!canSave}
-                  className="mission-save min-h-11"
-                >
-                  Save
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className={
-                    editorCollapsed
-                      ? "col-span-full w-full justify-between px-3 lg:hidden"
-                      : "size-11 lg:hidden"
-                  }
-                  aria-label={
-                    editorCollapsed ? undefined : "Collapse mission editor"
-                  }
-                  aria-expanded={!editorCollapsed}
-                  aria-controls="mission-editor-content"
-                  onClick={() => setEditorCollapsed(!editorCollapsed)}
-                >
-                  {editorCollapsed && (
-                    <span className="truncate">
-                      {mission.name.trim() || "Mission editor"}
-                    </span>
-                  )}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={editorCollapsed ? "rotate-180" : undefined}
-                  />
-                </Button>
-                {nameError && (
-                  <p
-                    id="mission-name-error"
-                    role="alert"
-                    className="mission-header-error col-span-full text-sm text-destructive"
-                  >
-                    {nameError}
-                  </p>
-                )}
-                {planner.error && planner.pending === null && (
-                  <p
-                    role="alert"
-                    className="mission-header-error col-span-full text-sm text-destructive"
-                  >
-                    {planner.error}
-                  </p>
-                )}
-              </form>
-              <div
-                id="mission-editor-content"
-                className={editorCollapsed ? "hidden lg:block" : undefined}
-              >
-                <div className="grid gap-3 p-3">
-                  <WaypointEditor key={mission.id} />
-                  <div className="flex flex-wrap gap-2 empty:hidden">
-                    {exportableMission && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-11"
-                        onClick={downloadMission}
-                      >
-                        <FileDown aria-hidden="true" />
-                        Export JSON
-                      </Button>
-                    )}
-                    <ConfirmationDialog
-                      trigger={
-                        dirty ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="min-h-11"
-                          >
-                            <RotateCcw aria-hidden="true" />
-                            {resetLabel}
-                          </Button>
-                        ) : null
-                      }
-                      title={`${resetLabel}?`}
-                      description={
-                        saved
-                          ? "Your unsaved edits will be discarded and the last saved version will be restored."
-                          : "Your unsaved edits will be discarded and the draft will be reset."
-                      }
-                      actionLabel={resetLabel}
-                      onConfirm={() => {
-                        resetChanges();
-                        setNameChecked(false);
-                      }}
-                      onConfirmClose={() => nameInput.current?.focus()}
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
+          <MissionEditor
+            mission={mission}
+            status={status}
+            editor={editor}
+            nameInput={nameInput}
+            nameError={nameError}
+            validateName={validateName}
+            clearNameValidation={clearNameValidation}
+            editorCollapsed={editorCollapsed}
+            onToggleCollapsed={() => setEditorCollapsed(!editorCollapsed)}
+          />
         ) : (
-          <Empty className="mission-empty field-panel gap-2 p-3 shadow-sm">
-            <EmptyHeader>
-              <EmptyTitle>Plan a mission</EmptyTitle>
-              <EmptyDescription>
-                {planner.missions.length > 0
-                  ? "Open a saved mission from Missions or start a new one."
-                  : "Start a new mission, then place your first waypoint on the map or enter its coordinates."}
-              </EmptyDescription>
-            </EmptyHeader>
-            {planner.error && (
-              <p role="alert" className="text-sm text-destructive">
-                {planner.error}
-              </p>
-            )}
-            <Button
-              className="lg:hidden"
-              onClick={(event) => choose("new", event.currentTarget)}
-            >
-              <Plus aria-hidden="true" /> New mission
-            </Button>
-          </Empty>
+          <MissionEmptyState
+            hasSavedMissions={planner.missions.length > 0}
+            error={error}
+            onSelect={choose}
+          />
         )}
       </main>
       <SwitchDialog
-        open={planner.pending !== null}
-        canSave={canSave}
-        importing={importing}
-        error={planner.error || nameError}
+        open={pending !== null}
+        canSave={status.canSave}
+        importing={pending !== null && typeof pending !== "string"}
+        error={error || nameError}
         onSave={saveAndSwitch}
-        onCancel={cancelSwitch}
-        onDiscard={() => {
-          discardAndSwitch();
-          setNameChecked(false);
-          setEditorCollapsed(false);
-        }}
-        onClose={() => {
-          const origin = switchOrigin.current;
-          if (origin?.missionId !== useMissionPlanner.getState().mission?.id)
-            editor.current?.focus();
-          else if (origin?.button?.getClientRects().length)
-            origin.button.focus();
-          else if (nameInput.current?.getClientRects().length)
-            nameInput.current.focus();
-          else editor.current?.focus();
-        }}
+        onCancel={planner.cancelSwitch}
+        onDiscard={discardAndSwitch}
+        onClose={restoreFocus}
       />
     </div>
+  );
+}
+
+function useMissionSelection(
+  {
+    mission,
+    select,
+    saveAndSwitch: saveBeforeSwitch,
+    discardAndSwitch: discardBeforeSwitch,
+  }: ReturnType<typeof useMissionPlanner.getState>,
+  expandEditor: () => void,
+) {
+  const [nameChecked, setNameChecked] = useState(false);
+  const switchOrigin = useRef<{
+    button: HTMLButtonElement | null;
+    missionId: string | undefined;
+  }>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const editor = useRef<HTMLElement>(null);
+
+  const name = missionNameSchema.safeParse(mission?.name ?? "");
+  const nameError = nameChecked ? name.error?.issues[0]?.message : undefined;
+  const missionId = mission?.id;
+
+  useLayoutEffect(() => {
+    if (missionId) editor.current?.focus();
+  }, [missionId]);
+
+  function validateName() {
+    setNameChecked(true);
+    return name.success;
+  }
+
+  function clearNameValidation() {
+    setNameChecked(false);
+  }
+
+  function resetEditor() {
+    clearNameValidation();
+    expandEditor();
+  }
+
+  function choose(destination: Destination, origin: HTMLButtonElement | null) {
+    switchOrigin.current = {
+      button: origin,
+      missionId: useMissionPlanner.getState().mission?.id,
+    };
+    select(destination);
+    if (useMissionPlanner.getState().pending === null) resetEditor();
+  }
+
+  function saveAndSwitch() {
+    if (!validateName()) return;
+    saveBeforeSwitch();
+    if (useMissionPlanner.getState().pending === null) resetEditor();
+  }
+
+  function discardAndSwitch() {
+    discardBeforeSwitch();
+    resetEditor();
+  }
+
+  function restoreFocus() {
+    const origin = switchOrigin.current;
+    if (origin?.missionId !== useMissionPlanner.getState().mission?.id)
+      editor.current?.focus();
+    else if (origin?.button?.getClientRects().length) origin.button.focus();
+    else if (nameInput.current?.getClientRects().length)
+      nameInput.current.focus();
+    else editor.current?.focus();
+  }
+
+  return {
+    choose,
+    saveAndSwitch,
+    discardAndSwitch,
+    restoreFocus,
+    editor,
+    nameInput,
+    nameError,
+    validateName,
+    clearNameValidation,
+  };
+}
+
+function MissionEmptyState({
+  hasSavedMissions,
+  error,
+  onSelect,
+}: {
+  hasSavedMissions: boolean;
+  error: string;
+  onSelect: (destination: Destination, origin: HTMLButtonElement) => void;
+}) {
+  return (
+    <Empty className="mission-empty field-panel gap-2 p-3 shadow-sm">
+      <EmptyHeader>
+        <EmptyTitle>Plan a mission</EmptyTitle>
+        <EmptyDescription>
+          {hasSavedMissions
+            ? "Open a saved mission from Missions or start a new one."
+            : "Start a new mission, then place your first waypoint on the map or enter its coordinates."}
+        </EmptyDescription>
+      </EmptyHeader>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <Button
+        className="lg:hidden"
+        onClick={(event) => onSelect("new", event.currentTarget)}
+      >
+        <Plus aria-hidden="true" /> New mission
+      </Button>
+    </Empty>
   );
 }
 
@@ -391,7 +281,7 @@ function MissionImport({
         }}
       />
       {error && (
-        <div className="absolute end-0 top-full z-20 mt-2 grid w-[min(16rem,65vw)] gap-2 rounded-md border bg-background p-3 text-sm text-foreground shadow-md">
+        <div className="absolute inset-e-0 top-full z-20 mt-2 grid w-[min(16rem,65vw)] gap-2 rounded-md border bg-background p-3 text-sm text-foreground shadow-md">
           <p role="alert">{error}</p>
           <Button
             variant="outline"
@@ -407,18 +297,6 @@ function MissionImport({
       )}
     </div>
   );
-}
-
-function exportMission(mission: Mission) {
-  const file = new Blob([JSON.stringify(mission, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `mission-${mission.number}.json`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function MobileMissions({
@@ -509,7 +387,7 @@ function MissionList({
                 asChild
                 variant="outline"
                 size="sm"
-                className="min-h-11 w-full cursor-pointer text-start hover:bg-accent aria-[current=true]:border-primary aria-[current=true]:bg-accent"
+                className="min-h-11 w-full cursor-pointer text-start hover:bg-accent aria-current:border-primary aria-current:bg-accent"
               >
                 <button
                   type="button"
@@ -517,7 +395,7 @@ function MissionList({
                   onClick={(event) => onSelect(saved.id, event.currentTarget)}
                 >
                   <span className="grid min-w-0 gap-1">
-                    <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                    <span className="text-sm font-medium wrap-anywhere">
                       {saved.name}
                     </span>
                     <span className="text-sm text-muted-foreground">
