@@ -99,103 +99,97 @@ export function WaypointEditor() {
         )}
       </div>
       {waypoints.length > 0 && (
-        <ol aria-label="Waypoints" className="grid gap-2">
+        <ol aria-label="Waypoints" className="@container grid gap-2">
           {waypoints.map(({ latitude, longitude }, index) => (
             <Item
               asChild
               key={index}
               variant="outline"
               size="sm"
-              className={
-                moving === index
-                  ? "grid min-w-0 border-primary bg-accent"
-                  : "grid min-w-0"
-              }
+              className={moving === index ? "border-primary bg-accent" : undefined}
             >
-              <li>
-                <div className="flex min-w-0 items-center justify-between gap-2">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs leading-none font-bold tabular-nums text-primary-foreground">
-                    {index + 1}
-                  </span>
-                  <div className="flex flex-wrap justify-end gap-1">
-                    {waypoints.length > 1 && (
-                      <>
-                        <Button
-                          variant="ghost"
-                          className="size-11"
-                          aria-label={`Move waypoint ${index + 1} earlier`}
-                          disabled={index === 0}
-                          onClick={() => {
-                            reorder(index, -1);
-                            focusGuide();
-                          }}
-                        >
-                          <ArrowUp aria-hidden="true" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          className="size-11"
-                          aria-label={`Move waypoint ${index + 1} later`}
-                          disabled={index === waypoints.length - 1}
-                          onClick={() => {
-                            reorder(index, 1);
-                            focusGuide();
-                          }}
-                        >
-                          <ArrowDown aria-hidden="true" />
-                        </Button>
-                      </>
-                    )}
-                    <Button
-                      variant="ghost"
-                      className="size-11"
-                      aria-label={`Edit waypoint ${index + 1}`}
-                      onClick={() => {
-                        if (moving !== index)
-                          setMoveFormVersion((version) => version + 1);
-                        armMove(index);
-                        focusGuide();
-                      }}
-                    >
-                      <SquarePen aria-hidden="true" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="size-11"
-                      aria-label={`Remove waypoint ${index + 1}`}
-                      onClick={() => {
-                        remove(index);
-                        focusGuide();
-                      }}
-                    >
-                      <Trash aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-                <dl className="grid min-w-0 grid-cols-2 items-start">
-                  <div className="min-w-0 gap-1">
-                    <dt className="text-xs font-medium text-muted-foreground">
-                      Latitude
-                    </dt>
-                    <dd className="w-fit break-all rounded-full bg-muted px-2.5 py-1 tabular-nums text-xs font-bold">
-                      {latitude}
-                    </dd>
-                  </div>
-                  <div className="min-w-0 gap-1">
-                    <dt className="text-xs font-medium text-muted-foreground">
-                      Longitude
-                    </dt>
-                    <dd className="w-fit break-all rounded-full bg-muted px-2.5 py-1 tabular-nums text-xs font-bold">
-                      {longitude}
-                    </dd>
-                  </div>
+              <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2.5 py-1.5 @min-[42rem]:grid-cols-[auto_minmax(0,1fr)_auto]">
+                <span className="col-start-1 row-start-1 grid h-6 min-w-6 place-items-center rounded-full bg-primary px-1 text-xs leading-none font-bold tabular-nums text-primary-foreground">
+                  {index + 1}
+                </span>
+                <dl className="col-span-2 row-start-2 grid min-w-0 gap-x-4 gap-y-1 pb-1 @min-[42rem]:col-span-1 @min-[42rem]:col-start-2 @min-[42rem]:row-start-1 @min-[42rem]:flex @min-[42rem]:pb-0">
+                  <WaypointCoordinate label="Lat" value={latitude} />
+                  <WaypointCoordinate label="Lon" value={longitude} />
                 </dl>
+                <div className="col-start-2 row-start-1 flex flex-wrap justify-end justify-self-end @min-[42rem]:col-start-3 @min-[42rem]:flex-nowrap">
+                  {waypoints.length > 1 && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        className="size-11 shrink-0"
+                        aria-label={`Move waypoint ${index + 1} earlier`}
+                        disabled={index === 0}
+                        onClick={() => {
+                          reorder(index, -1);
+                          focusGuide();
+                        }}
+                      >
+                        <ArrowUp aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="size-11 shrink-0"
+                        aria-label={`Move waypoint ${index + 1} later`}
+                        disabled={index === waypoints.length - 1}
+                        onClick={() => {
+                          reorder(index, 1);
+                          focusGuide();
+                        }}
+                      >
+                        <ArrowDown aria-hidden="true" />
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    variant="ghost"
+                    className="size-11 shrink-0"
+                    aria-label={`Edit waypoint ${index + 1}`}
+                    onClick={() => {
+                      if (moving !== index)
+                        setMoveFormVersion((version) => version + 1);
+                      armMove(index);
+                      focusGuide();
+                    }}
+                  >
+                    <SquarePen aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="size-11 shrink-0"
+                    aria-label={`Remove waypoint ${index + 1}`}
+                    onClick={() => {
+                      remove(index);
+                      focusGuide();
+                    }}
+                  >
+                    <Trash aria-hidden="true" />
+                  </Button>
+                </div>
               </li>
             </Item>
           ))}
         </ol>
       )}
     </section>
+  );
+}
+
+function WaypointCoordinate({ label, value }: { label: "Lat" | "Lon"; value: number }) {
+  return (
+    <div className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-x-1 @max-[15rem]:grid-cols-1">
+      <dt className="text-xs font-medium text-muted-foreground">
+        <span aria-hidden="true">{label}</span>
+        <span className="sr-only">{label === "Lat" ? "Latitude" : "Longitude"}</span>
+      </dt>
+      <dd className="font-mono text-xs leading-5 whitespace-nowrap select-text @max-[15rem]:text-[min(0.75rem,5cqw)]">
+        {value}
+      </dd>
+    </div>
   );
 }
 
