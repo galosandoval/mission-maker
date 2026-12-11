@@ -1,10 +1,8 @@
 .mission-map {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  isolation: isolate;
   background: #dcece1;
 }
 
@@ -13,16 +11,35 @@
   height: 100%;
 }
 
-.mission-map-status {
+.mission-map-tools {
   position: absolute;
-  inset: 1rem auto auto 1rem;
-  max-width: min(32rem, calc(100% - 6rem));
-  max-height: calc(100% - 2rem);
-  overflow: auto;
-  font-size: 0.875rem;
-  padding: .5rem .75rem;
-  border-radius: 6px;
+  z-index: 1;
+  inset: var(--map-tools-top) calc(var(--map-tools-end) + 3.5rem) auto var(--map-tools-start);
+  display: grid;
+  justify-items: start;
+  gap: 0.375rem;
+  pointer-events: none;
+}
+
+.mission-map-tools button { pointer-events: auto; }
+.map-feedback-empty { display: none; }
+
+.mission-map-status,
+.walking-route-status {
+  max-width: min(24rem, 100%);
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
   background: var(--background);
+  font-size: 0.875rem;
+}
+
+.mission-map .mapboxgl-ctrl-top-right {
+  top: var(--map-tools-top);
+  right: var(--map-tools-end);
+}
+
+.mission-map .mapboxgl-ctrl-top-right .mapboxgl-ctrl {
+  margin: 0 0 0.375rem;
 }
 
 .mission-map .mapboxgl-ctrl-group button {
@@ -71,18 +88,6 @@
   z-index: 1;
   background: #294db5;
   outline: 3px solid #294db5;
-}
-
-.walking-route-status {
-  position: absolute;
-  bottom: 2rem;
-  left: 0.75rem;
-  max-width: calc(100% - 1.5rem);
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.375rem;
-  background: var(--background);
-  font-size: 0.875rem;
-  pointer-events: none;
 }
 
 .mission-map-status > :not(:empty) + :not(:empty),

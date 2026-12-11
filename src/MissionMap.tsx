@@ -39,15 +39,15 @@ const mapStatusMessages = {
   unconfigured: 'Set VITE_MAPBOX_ACCESS_TOKEN to a Mapbox public token and restart the app.',
 }
 
-export function MissionMap() {
+export function MissionMap({ drawerCollapsed }: { drawerCollapsed: boolean }) {
   const { route, status: routeStatus, retry: retryRoute } = useWalkingRoute()
-  const { container, status, retry, keyboardPlacement, placeAtCenter } = useMissionMap(route)
+  const { container, status, retry, keyboardPlacement, placeAtCenter } = useMissionMap(route, drawerCollapsed)
   const mapFeedback = useRef<HTMLParagraphElement>(null)
   const routeFeedback = useRef<HTMLParagraphElement>(null)
   const placement = useMissionPlanner((state) => state.placement)
   const showMapStatus = status !== 'ready'
   const canPlaceOnMap = !showMapStatus && placement !== null
-  let feedbackClass = ''
+  let feedbackClass = 'map-feedback-empty'
   if (showMapStatus) feedbackClass = 'mission-map-status'
   else if (routeStatus) feedbackClass = 'walking-route-status'
 
@@ -59,7 +59,7 @@ export function MissionMap() {
           <Crosshair aria-hidden="true" className="size-7" />
         </span>
       )}
-      <div className="absolute top-2 left-2 grid max-w-[calc(100%-4rem)] justify-items-start gap-2">
+      <div className="mission-map-tools">
         {canPlaceOnMap && (
           <Button type="button" className="mission-map-touch-only min-h-11" onClick={() => {
             placeAtCenter()
@@ -74,35 +74,35 @@ export function MissionMap() {
             ? 'Arrow keys to pan · Enter to place · Esc to exit keyboard placement'
             : 'Focus the map and press Shift+Enter for keyboard placement.'}
         </p>
-      </div>
-      <div className={feedbackClass}>
-        <p ref={mapFeedback} role="status" tabIndex={-1}>
-          {showMapStatus ? mapStatusMessages[status] : ''}
-        </p>
-        {showMapStatus && status !== 'loading' && (
-          <p>You can still enter coordinates in the waypoint editor.</p>
-        )}
-        {status === 'failed' && (
-          <Button className="min-h-11" onClick={() => {
-            mapFeedback.current?.focus()
-            retry()
-          }}>Retry map</Button>
-        )}
-        <p className="walking-route-message" ref={routeFeedback} role="status" tabIndex={-1}>
-          {routeStatus}
-        </p>
-        {retryRoute && (
-          <Button className="pointer-events-auto min-h-11" onClick={() => {
-            routeFeedback.current?.focus()
-            retryRoute()
-          }}>Retry route</Button>
-        )}
+        <div className={feedbackClass}>
+          <p ref={mapFeedback} role="status" tabIndex={-1}>
+            {showMapStatus ? mapStatusMessages[status] : ''}
+          </p>
+          {showMapStatus && status !== 'loading' && (
+            <p>You can still enter coordinates in the waypoint editor.</p>
+          )}
+          {status === 'failed' && (
+            <Button className="min-h-11" onClick={() => {
+              mapFeedback.current?.focus()
+              retry()
+            }}>Retry map</Button>
+          )}
+          <p className="walking-route-message" ref={routeFeedback} role="status" tabIndex={-1}>
+            {routeStatus}
+          </p>
+          {retryRoute && (
+            <Button className="pointer-events-auto min-h-11" onClick={() => {
+              routeFeedback.current?.focus()
+              retryRoute()
+            }}>Retry route</Button>
+          )}
+        </div>
       </div>
     </section>
   )
 }
 
-function useMissionMap(route: WalkingRoute | null | undefined) {
+function useMissionMap(route: WalkingRoute | null | undefined, drawerCollapsed: boolean) {
   const routeMap = useRef<Map | null>(null)
   const currentRoute = useRef(route)
   const startupCanceled = useRef(false)
@@ -129,6 +129,15 @@ function useMissionMap(route: WalkingRoute | null | undefined) {
     if (routeMap.current) drawWalkingRoute(routeMap.current, route)
     if (route) startupRouteReady.current?.(route)
   }, [route])
+
+  useLayoutEffect(() => {
+    const map = routeMap.current
+    const waypoints = useMissionPlanner.getState().mission?.waypoints
+    if (!drawerCollapsed || !map || !waypoints?.length) return
+
+    const points = waypoints.map<Coordinates>(({ longitude, latitude }) => [longitude, latitude])
+    frameCoordinates(map, [...points, ...(currentRoute.current?.coordinates ?? [])], 350)
+  }, [drawerCollapsed, status])
 
   useEffect(() => {
     const mapContainer = container.current
@@ -395,13 +404,8 @@ async function getGrantedPosition(
   }
 }
 
-function frameCoordinates(map: Map, points: Coordinates[]) {
+function frameCoordinates(map: Map, points: Coordinates[], duration = 0) {
   if (points.length === 0) return
-  if (points.length === 1) {
-    map.jumpTo({ center: points[0], zoom: 16 })
-    return
-  }
-
   const [origin] = points[0]
   let west = origin
   let east = origin
@@ -415,8 +419,25 @@ function frameCoordinates(map: Map, points: Coordinates[]) {
     north = Math.max(north, latitude)
   }
 
-  const padding = Math.min(48, map.getCanvas().clientHeight / 5)
-  map.fitBounds([[west, south], [east, north]], { padding, maxZoom: 16, duration: 0 })
+  const padding = getFramingPadding(map.getContainer())
+  map.fitBounds([[west, south], [east, north]], { padding, maxZoom: 16, duration, retainPadding: false })
+}
+
+function getFramingPadding(container: HTMLElement) {
+  const frame = container.getBoundingClientRect()
+  const shell = container.closest('.mission-shell')
+  const sidebar = shell?.querySelector('.mission-sidebar')
+  const details = shell?.querySelector('.mission-details, .mission-empty')
+  const detailsBounds = details?.getBoundingClientRect()
+  const desktop = Boolean(sidebar?.getClientRects().length)
+  const margin = Math.min(40, frame.height / 10)
+
+  return {
+    top: Math.round(Math.min(64, frame.height / 4) + margin),
+    left: Math.round((desktop && sidebar ? sidebar.getBoundingClientRect().right - frame.left : 0) + margin),
+    right: Math.round((desktop && detailsBounds ? frame.right - detailsBounds.left : 0) + margin),
+    bottom: Math.round((!desktop && detailsBounds ? frame.bottom - detailsBounds.top : 0) + margin),
+  }
 }
 
 function useWalkingRoute() {
