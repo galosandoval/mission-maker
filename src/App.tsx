@@ -6,6 +6,7 @@ import {
   Layers,
   Loader2,
   Plus,
+  RotateCcw,
   X,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -35,6 +36,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { ConfirmationDialog } from "./ConfirmationDialog";
 import { MissionMap } from "./MissionMap";
 import { PlannerField } from "./PlannerField";
 import { WaypointEditor } from "./WaypointEditor";
@@ -73,6 +75,7 @@ function App() {
   const nameError = nameChecked ? name.error?.issues[0]?.message : undefined;
 
   const missionId = mission?.id;
+  const resetLabel = saved ? "Restore last save" : "Reset draft";
   const importing =
     planner.pending !== null && typeof planner.pending !== "string";
   useLayoutEffect(() => {
@@ -215,24 +218,24 @@ function App() {
                     >
                       <FileDown aria-hidden="true" />˝ Export JSON
                     </Button>
-                    {dirty && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-11"
-                        onClick={() => {
-                          const message = saved
-                            ? "Discard your edits and restore the last save?"
-                            : "Discard your edits and reset this draft?";
-                          if (!window.confirm(message)) return;
-                          resetChanges();
-                          setNameChecked(false);
-                          nameInput.current?.focus();
-                        }}
-                      >
-                        {saved ? "Restore last save" : "Reset draft"}
-                      </Button>
-                    )}
+                    <ConfirmationDialog
+                      trigger={dirty ? (
+                        <Button type="button" variant="outline" className="min-h-11">
+                          <RotateCcw aria-hidden="true" />
+                          {resetLabel}
+                        </Button>
+                      ) : null}
+                      title={`${resetLabel}?`}
+                      description={saved
+                        ? "Your unsaved edits will be discarded and the last saved version will be restored."
+                        : "Your unsaved edits will be discarded and the draft will be reset."}
+                      actionLabel={resetLabel}
+                      onConfirm={() => {
+                        resetChanges();
+                        setNameChecked(false);
+                      }}
+                      onConfirmClose={() => nameInput.current?.focus()}
+                    />
                   </div>
                 </div>
               </div>

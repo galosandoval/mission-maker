@@ -11,10 +11,12 @@ import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { Item } from "@/components/ui/item";
+import { ConfirmationDialog } from "./ConfirmationDialog";
 import { PlannerField } from "./PlannerField";
 import { waypointFormSchema } from "./mission-form";
 import { useMissionPlanner } from "./mission-planner";
 import type { Waypoint } from "./mission-storage";
+import { cn } from "./lib/utils";
 
 export function WaypointEditor() {
   const {
@@ -52,7 +54,12 @@ export function WaypointEditor() {
 
   return (
     <section className="grid min-w-0 gap-3" aria-labelledby="waypoint-guide">
-      <div className="grid gap-2 rounded-md bg-secondary p-3">
+      <div
+        className={cn(
+          "grid gap-2 rounded-md bg-secondary p-3",
+          !placement && "flex justify-between",
+        )}
+      >
         <div
           role="status"
           aria-atomic="true"
@@ -106,7 +113,9 @@ export function WaypointEditor() {
               key={index}
               variant="outline"
               size="sm"
-              className={moving === index ? "border-primary bg-accent" : undefined}
+              className={
+                moving === index ? "border-primary bg-accent" : undefined
+              }
             >
               <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2.5 py-1.5 @min-[42rem]:grid-cols-[auto_minmax(0,1fr)_auto]">
                 <span className="col-start-1 row-start-1 grid h-6 min-w-6 place-items-center rounded-full bg-primary px-1 text-xs leading-none font-bold tabular-nums text-primary-foreground">
@@ -158,17 +167,19 @@ export function WaypointEditor() {
                   >
                     <SquarePen aria-hidden="true" />
                   </Button>
-                  <Button
-                    variant="ghost"
-                    className="size-11 shrink-0"
-                    aria-label={`Remove waypoint ${index + 1}`}
-                    onClick={() => {
-                      remove(index);
-                      focusGuide();
-                    }}
-                  >
-                    <Trash aria-hidden="true" />
-                  </Button>
+                  <ConfirmationDialog
+                    trigger={
+                      <Button type="button" variant="ghost" className="size-11 shrink-0"
+                        aria-label={`Remove waypoint ${index + 1}`}>
+                        <Trash aria-hidden="true" />
+                      </Button>
+                    }
+                    title={`Remove waypoint ${index + 1}?`}
+                    description="This removes the waypoint from the current mission."
+                    actionLabel="Remove waypoint"
+                    onConfirm={() => remove(index)}
+                    onConfirmClose={focusGuide}
+                  />
                 </div>
               </li>
             </Item>
@@ -184,9 +195,11 @@ function WaypointCoordinate({ label, value }: { label: "Lat" | "Lon"; value: num
     <div className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-x-1 @max-[15rem]:grid-cols-1">
       <dt className="text-xs font-medium text-muted-foreground">
         <span aria-hidden="true">{label}</span>
-        <span className="sr-only">{label === "Lat" ? "Latitude" : "Longitude"}</span>
+        <span className="sr-only">
+          {label === "Lat" ? "Latitude" : "Longitude"}
+        </span>
       </dt>
-      <dd className="font-mono text-xs leading-5 whitespace-nowrap select-text @max-[15rem]:text-[min(0.75rem,5cqw)]">
+      <dd className="font-mono leading-5 whitespace-nowrap select-text @max-[15rem]:text-[min(0.75rem,5cqw)]">
         {value}
       </dd>
     </div>
