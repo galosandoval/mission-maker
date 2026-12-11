@@ -11,7 +11,7 @@ npm ci
 cp .env.example .env.local
 ```
 
-Set `VITE_MAPBOX_ACCESS_TOKEN` in `.env.local` to a public Mapbox token (`pk.…`). If the token has URL restrictions, allow the local app URL. Use a separate public token restricted to the deployed URL for production. [Mapbox token guidance](https://docs.mapbox.com/help/dive-deeper/how-to-use-mapbox-securely/#access-tokens)
+Create two dedicated Mapbox public tokens (`pk.…`) for development and production. Grant only the public scopes needed for the map and walking directions, including `styles:read` and `fonts:read` for the map. Restrict the development token to the local app URL (for example, `http://localhost:5173`) and set it as `VITE_MAPBOX_ACCESS_TOKEN` in `.env.local`. Restrict the production token to the deployed app URL and set the same variable in the production build environment. Keep token values out of source control. [Mapbox token guidance](https://docs.mapbox.com/help/dive-deeper/how-to-use-mapbox-securely/#access-tokens)
 
 ```sh
 npm run dev

@@ -23,6 +23,7 @@ type MissionPlanner = {
   cancelPlacement: () => void;
   place: (waypoint: Waypoint) => void;
   rename: (name: string) => void;
+  reorder: (index: number, direction: -1 | 1) => void;
   remove: (index: number) => void;
 };
 
@@ -147,6 +148,27 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
     rename(name) {
       const { mission } = get();
       if (mission) set({ mission: { ...mission, name }, error: "", notice: "" });
+    },
+    reorder(index, direction) {
+      const { mission, placement } = get();
+      const destination = index + direction;
+      if (!mission?.waypoints[index] || !mission.waypoints[destination]) return;
+
+      const waypoints = [...mission.waypoints];
+      [waypoints[index], waypoints[destination]] = [waypoints[destination], waypoints[index]];
+
+      let nextPlacement = placement;
+      if (placement?.kind === "move") {
+        if (placement.index === index) nextPlacement = { kind: "move", index: destination };
+        if (placement.index === destination) nextPlacement = { kind: "move", index };
+      }
+
+      set({
+        mission: { ...mission, waypoints },
+        placement: nextPlacement,
+        error: "",
+        notice: `Waypoint ${index + 1} reordered to position ${destination + 1}.`,
+      });
     },
     remove(index) {
       const { mission, placement } = get();

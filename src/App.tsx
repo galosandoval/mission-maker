@@ -21,8 +21,7 @@ import { missionNameSchema } from "./mission-storage";
 function App() {
   const planner = useMissionPlanner();
   const [nameChecked, setNameChecked] = useState(false);
-  const focusNewEditor = useRef(false);
-  const switchOrigin = useRef<HTMLButtonElement>(null);
+  const switchOrigin = useRef<{ button: HTMLButtonElement | null; missionId: string | undefined }>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLElement>(null);
   const {
@@ -35,14 +34,13 @@ function App() {
   const name = missionNameSchema.safeParse(planner.mission?.name ?? "");
   const nameError = nameChecked ? name.error?.issues[0]?.message : undefined;
 
+  const missionId = mission?.id;
   useLayoutEffect(() => {
-    if (!mission || !focusNewEditor.current) return;
-    focusNewEditor.current = false;
-    editor.current?.focus();
-  }, [mission]);
+    if (missionId) editor.current?.focus();
+  }, [missionId]);
 
   function choose(destination: Destination, origin: HTMLButtonElement | null) {
-    switchOrigin.current = origin;
+    switchOrigin.current = { button: origin, missionId };
     select(destination);
     if (useMissionPlanner.getState().pending === null) setNameChecked(false);
   }
@@ -97,10 +95,7 @@ function App() {
               <EmptyTitle>Plan a mission</EmptyTitle>
               <EmptyDescription>Place waypoints on the map to plan your walking route.</EmptyDescription>
             </EmptyHeader>
-            <Button className="md:hidden" onClick={(event) => {
-              focusNewEditor.current = true;
-              choose("new", event.currentTarget);
-            }}>
+            <Button className="md:hidden" onClick={(event) => choose("new", event.currentTarget)}>
               <Plus aria-hidden="true" /> New mission
             </Button>
           </Empty>
@@ -117,7 +112,8 @@ function App() {
         }}
         onClose={() => {
           const origin = switchOrigin.current;
-          if (origin?.getClientRects().length) origin.focus();
+          if (origin?.missionId !== useMissionPlanner.getState().mission?.id) editor.current?.focus();
+          else if (origin?.button?.getClientRects().length) origin.button.focus();
           else nameInput.current?.focus();
         }}
       />

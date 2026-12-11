@@ -1,4 +1,4 @@
-import { MapPin, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, MapPin, Plus } from "lucide-react";
 import { useState, useRef } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,9 @@ import { useMissionPlanner } from "./mission-planner";
 import type { Waypoint } from "./mission-storage";
 
 export function WaypointEditor() {
-  const { mission, placement, armPlacement, armMove, remove, cancelPlacement, place } =
+  const { mission, placement, armPlacement, armMove, reorder, remove, cancelPlacement, place } =
     useMissionPlanner();
+  const [moveFormVersion, setMoveFormVersion] = useState(0);
   const guide = useRef<HTMLHeadingElement>(null);
   if (!mission) return null;
 
@@ -36,7 +37,7 @@ export function WaypointEditor() {
         </div>
         {placement ? (
           <WaypointCoordinates
-            key={moving === null ? "add" : `move-${moving}`}
+            key={moving === null ? "add" : `move-${moveFormVersion}`}
             waypoint={moving === null ? undefined : waypoints[moving]}
             onSubmit={(waypoint) => { place(waypoint); focusGuide(); }}
             onCancel={() => { cancelPlacement(); focusGuide(); }}
@@ -59,9 +60,27 @@ export function WaypointEditor() {
                   </span>
                   <span className="break-all">{latitude}, {longitude}</span>
                 </span>
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
+                  {waypoints.length > 1 && (
+                    <>
+                      <Button variant="ghost" className="size-11"
+                        aria-label={`Move waypoint ${index + 1} earlier`} disabled={index === 0}
+                        onClick={() => { reorder(index, -1); focusGuide(); }}>
+                        <ArrowUp aria-hidden="true" />
+                      </Button>
+                      <Button variant="ghost" className="size-11"
+                        aria-label={`Move waypoint ${index + 1} later`} disabled={index === waypoints.length - 1}
+                        onClick={() => { reorder(index, 1); focusGuide(); }}>
+                        <ArrowDown aria-hidden="true" />
+                      </Button>
+                    </>
+                  )}
                   <Button variant="ghost" aria-label={`Move waypoint ${index + 1}`}
-                    onClick={() => { armMove(index); focusGuide(); }}>Move</Button>
+                    onClick={() => {
+                      if (moving !== index) setMoveFormVersion((version) => version + 1);
+                      armMove(index);
+                      focusGuide();
+                    }}>Move</Button>
                   <Button variant="ghost" aria-label={`Remove waypoint ${index + 1}`}
                     onClick={() => { remove(index); focusGuide(); }}>Remove</Button>
                 </div>

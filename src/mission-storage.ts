@@ -10,7 +10,7 @@ export const waypointSchema = z.object({
 const missionSchema = z.object({
   id: z.string(),
   number: z.number().int().positive(),
-  name: z.string(),
+  name: missionNameSchema,
   waypoints: z.array(waypointSchema),
 });
 
