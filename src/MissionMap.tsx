@@ -105,6 +105,7 @@ export function MissionMap({ drawerCollapsed }: { drawerCollapsed: boolean }) {
 function useMissionMap(route: WalkingRoute | null | undefined, drawerCollapsed: boolean) {
   const routeMap = useRef<Map | null>(null)
   const currentRoute = useRef(route)
+  const previousDrawerCollapsed = useRef(drawerCollapsed)
   const startupCanceled = useRef(false)
   const startupRouteReady = useRef<((route: WalkingRoute) => void) | null>(null)
   const place = useMissionPlanner((state) => state.place)
@@ -131,13 +132,16 @@ function useMissionMap(route: WalkingRoute | null | undefined, drawerCollapsed: 
   }, [route])
 
   useLayoutEffect(() => {
+    if (previousDrawerCollapsed.current === drawerCollapsed) return
+    previousDrawerCollapsed.current = drawerCollapsed
+
     const map = routeMap.current
     const waypoints = useMissionPlanner.getState().mission?.waypoints
-    if (!drawerCollapsed || !map || !waypoints?.length) return
+    if (!map || !waypoints?.length) return
 
     const points = waypoints.map<Coordinates>(({ longitude, latitude }) => [longitude, latitude])
     frameCoordinates(map, [...points, ...(currentRoute.current?.coordinates ?? [])], 350)
-  }, [drawerCollapsed, status])
+  }, [drawerCollapsed])
 
   useEffect(() => {
     const mapContainer = container.current
@@ -430,12 +434,17 @@ function getFramingPadding(container: HTMLElement) {
   const details = shell?.querySelector('.mission-details, .mission-empty')
   const detailsBounds = details?.getBoundingClientRect()
   const desktop = Boolean(sidebar?.getClientRects().length)
+  const controls = container.querySelector('.mapboxgl-ctrl-top-right .mapboxgl-ctrl-group')
+  const rightEdge = Math.min(
+    controls?.getBoundingClientRect().left ?? frame.right,
+    desktop ? (detailsBounds?.left ?? frame.right) : frame.right,
+  )
   const margin = Math.min(40, frame.height / 10)
 
   return {
     top: Math.round(Math.min(64, frame.height / 4) + margin),
     left: Math.round((desktop && sidebar ? sidebar.getBoundingClientRect().right - frame.left : 0) + margin),
-    right: Math.round((desktop && detailsBounds ? frame.right - detailsBounds.left : 0) + margin),
+    right: Math.round(frame.right - rightEdge + margin),
     bottom: Math.round((!desktop && detailsBounds ? frame.bottom - detailsBounds.top : 0) + margin),
   }
 }
