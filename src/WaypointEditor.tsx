@@ -53,7 +53,11 @@ export function WaypointEditor() {
   return (
     <section className="grid min-w-0 gap-3" aria-labelledby="waypoint-guide">
       <div className="grid gap-2 rounded-md bg-secondary p-3">
-        <div role="status" aria-atomic="true" className="flex items-center gap-2">
+        <div
+          role="status"
+          aria-atomic="true"
+          className="flex items-center gap-2"
+        >
           <MapPin aria-hidden="true" className="size-4 shrink-0 text-primary" />
           <h2
             id="waypoint-guide"
@@ -64,7 +68,9 @@ export function WaypointEditor() {
             {prompt}
           </h2>
         </div>
-        {instruction && <p className="text-sm text-muted-foreground">{instruction}</p>}
+        {instruction && (
+          <p className="text-sm text-muted-foreground">{instruction}</p>
+        )}
         {placement ? (
           <WaypointCoordinates
             key={moving === null ? "add" : `move-${moveFormVersion}`}
@@ -100,7 +106,11 @@ export function WaypointEditor() {
               key={index}
               variant="outline"
               size="sm"
-              className={moving === index ? "grid min-w-0 border-primary bg-accent" : "grid min-w-0"}
+              className={
+                moving === index
+                  ? "grid min-w-0 border-primary bg-accent"
+                  : "grid min-w-0"
+              }
             >
               <li>
                 <div className="flex min-w-0 items-center justify-between gap-2">
@@ -162,20 +172,20 @@ export function WaypointEditor() {
                     </Button>
                   </div>
                 </div>
-                <dl className="grid min-w-0 grid-cols-2 items-start gap-x-1">
-                  <div className="grid min-w-0 gap-1">
+                <dl className="grid min-w-0 grid-cols-2 items-start">
+                  <div className="min-w-0 gap-1">
                     <dt className="text-xs font-medium text-muted-foreground">
                       Latitude
                     </dt>
-                    <dd className="w-fit max-w-full break-all rounded-full bg-muted px-2.5 py-1 tabular-nums text-xs font-bold">
+                    <dd className="w-fit break-all rounded-full bg-muted px-2.5 py-1 tabular-nums text-xs font-bold">
                       {latitude}
                     </dd>
                   </div>
-                  <div className="grid min-w-0 gap-1">
+                  <div className="min-w-0 gap-1">
                     <dt className="text-xs font-medium text-muted-foreground">
                       Longitude
                     </dt>
-                    <dd className="w-fit max-w-full break-all rounded-full bg-muted px-2.5 py-1 tabular-nums text-xs font-bold">
+                    <dd className="w-fit break-all rounded-full bg-muted px-2.5 py-1 tabular-nums text-xs font-bold">
                       {longitude}
                     </dd>
                   </div>
