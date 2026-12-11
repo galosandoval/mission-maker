@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { LngLatLike, Map, Marker, MarkerOptions } from 'mapbox-gl'
+import { Button } from '@/components/ui/button'
 import { useMissionPlanner } from './mission-planner'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import './mission-map.css'
@@ -10,6 +11,7 @@ const accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN?.trim()
 const publicToken = accessToken?.startsWith('pk.') ? accessToken : undefined
 const walkingProfile = 'mapbox/walking'
 const maxRouteWaypoints = 25
+const mapLoadTimeoutMs = 20_000
 const routeLayerId = 'walking-route'
 const walkingRouteGeometry = z.object({
   type: z.literal('LineString'),
@@ -24,16 +26,67 @@ const directionsResponse = z.object({
 })
 type WalkingRoute = z.infer<typeof walkingRouteGeometry>
 
-const loadingMessage = 'Loading map…'
-const mapLoadError = 'The map could not load. Check your connection and Mapbox token settings, then reload.'
+type MapStatus = 'loading' | 'ready' | 'failed' | 'unsupported' | 'unconfigured'
+
+const mapStatusMessages = {
+  loading: 'Loading map…',
+  failed: 'The map could not load. Check your connection and the Mapbox token, then retry.',
+  unsupported: 'The map requires WebGL. Enable hardware acceleration or try a browser with WebGL support.',
+  unconfigured: 'Set VITE_MAPBOX_ACCESS_TOKEN to a Mapbox public token and restart the app.',
+}
 
 export function MissionMap() {
-  const { route, status: routeStatus } = useWalkingRoute()
+  const { route, status: routeStatus, retry: retryRoute } = useWalkingRoute()
+  const { container, status, retry } = useMissionMap(route)
+  const mapFeedback = useRef<HTMLParagraphElement>(null)
+  const routeFeedback = useRef<HTMLParagraphElement>(null)
+  const showMapStatus = status !== 'ready'
+  let feedbackClass = ''
+  if (showMapStatus) feedbackClass = 'mission-map-status'
+  else if (routeStatus) feedbackClass = 'walking-route-status'
+
+  return (
+    <section className="mission-map" aria-label="Mission map">
+      <div className="mission-map-canvas" ref={container} />
+      <div className={feedbackClass}>
+        <p ref={mapFeedback} role="status" tabIndex={-1}>
+          {showMapStatus ? mapStatusMessages[status] : ''}
+        </p>
+        {showMapStatus && status !== 'loading' && (
+          <p>You can still enter coordinates in the waypoint editor.</p>
+        )}
+        {status === 'failed' && (
+          <Button className="min-h-11" onClick={() => {
+            mapFeedback.current?.focus()
+            retry()
+          }}>Retry map</Button>
+        )}
+        <p className="walking-route-message" ref={routeFeedback} role="status" tabIndex={-1}>
+          {routeStatus}
+        </p>
+        {retryRoute && (
+          <Button className="pointer-events-auto min-h-11" onClick={() => {
+            routeFeedback.current?.focus()
+            retryRoute()
+          }}>Retry route</Button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function useMissionMap(route: WalkingRoute | null | undefined) {
   const routeMap = useRef<Map | null>(null)
   const currentRoute = useRef(route)
   const place = useMissionPlanner((state) => state.place)
   const container = useRef<HTMLDivElement>(null)
-  const [message, setMessage] = useState(loadingMessage)
+  const [status, setStatus] = useState<MapStatus>(publicToken ? 'loading' : 'unconfigured')
+  const [attempt, setAttempt] = useState(0)
+
+  function retry() {
+    setStatus('loading')
+    setAttempt((value) => value + 1)
+  }
 
   useLayoutEffect(() => {
     currentRoute.current = route
@@ -47,6 +100,7 @@ export function MissionMap() {
     let disposed = false
     let map: Map | undefined
     let unsubscribe: (() => void) | undefined
+    const loadTimeout = window.setTimeout(() => setStatus('failed'), mapLoadTimeoutMs)
 
     async function loadMap(element: HTMLDivElement, token: string) {
       try {
@@ -54,7 +108,8 @@ export function MissionMap() {
         if (disposed) return
 
         if (!mapboxgl.supported()) {
-          setMessage('The map needs a browser with WebGL support.')
+          window.clearTimeout(loadTimeout)
+          setStatus('unsupported')
           return
         }
 
@@ -71,49 +126,39 @@ export function MissionMap() {
 
         const missionMap = map
         missionMap.once('load', () => {
+          window.clearTimeout(loadTimeout)
           routeMap.current = missionMap
+          setStatus('ready')
           drawWalkingRoute(missionMap, currentRoute.current)
         })
-
-        let loaded = false
+        missionMap.on('error', () => {
+          if (routeMap.current !== missionMap) setStatus('failed')
+        })
         map.addControl(new mapboxgl.NavigationControl())
         map.addControl(new mapboxgl.GeolocateControl({
           trackUserLocation: true,
           showUserLocation: true,
           showAccuracyCircle: true,
         }))
-        map.on('error', () => {
-          if (!loaded) setMessage(mapLoadError)
-        })
-        map.once('idle', () => {
-          loaded = true
-          setMessage((current) => current === loadingMessage ? '' : current)
-        })
       } catch {
-        if (!disposed) setMessage(mapLoadError)
+        if (!disposed) {
+          window.clearTimeout(loadTimeout)
+          setStatus('failed')
+        }
       }
     }
 
     void loadMap(mapContainer, publicToken)
     return () => {
       disposed = true
+      window.clearTimeout(loadTimeout)
       routeMap.current = null
       unsubscribe?.()
       map?.remove()
     }
-  }, [place])
+  }, [attempt, place])
 
-  const status = publicToken
-    ? message
-    : 'Set VITE_MAPBOX_ACCESS_TOKEN to a Mapbox public token to display the map.'
-
-  return (
-    <section className="mission-map" aria-label="Mission map">
-      <div className="mission-map-canvas" ref={container} />
-      {status && <p className="mission-map-status" role="status">{status}</p>}
-      <p role="status" className="walking-route-status">{routeStatus}</p>
-    </section>
-  )
+  return { container, status, retry }
 }
 
 function connectWaypoints(
@@ -218,13 +263,21 @@ function useWalkingRoute() {
 
   if (coordinates.length < 2) return { status: '' }
   if (coordinates.length > maxRouteWaypoints) {
-    return { status: `No walking route available. Mapbox supports up to ${maxRouteWaypoints} waypoints.` }
+    return { status: `No walking route available. Remove waypoints to reach the Mapbox limit of ${maxRouteWaypoints}.` }
   }
   if (!publicToken) return { status: 'No walking route available without a Mapbox public token.' }
-  if (query.isError) return { status: 'Could not load the walking route.' }
   if (query.isPaused) return { route: query.data, status: 'Walking route update is waiting for a connection.' }
   if (query.isFetching) return { route: query.data, status: 'Loading walking route…' }
-  if (!query.data) return { status: 'No walking route available for these waypoints.' }
+  if (query.isError) {
+    return {
+      route: query.data,
+      status: 'Could not load the walking route. Check your connection and retry.',
+      retry: () => { void query.refetch() },
+    }
+  }
+  if (!query.data) {
+    return { status: 'No walking route found. Try moving waypoints closer to walkable paths.' }
+  }
   return { route: query.data, status: 'Walking route ready.' }
 }
 

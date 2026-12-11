@@ -94,7 +94,11 @@ function App() {
           <Empty className="field-panel gap-3 self-start p-4 md:p-5">
             <EmptyHeader>
               <EmptyTitle>Plan a mission</EmptyTitle>
-              <EmptyDescription>Place waypoints on the map to plan your walking route.</EmptyDescription>
+              <EmptyDescription>
+                {planner.missions.length > 0
+                  ? "Open a saved mission from Missions or start a new one."
+                  : "Start a new mission, then place your first waypoint on the map or enter its coordinates."}
+              </EmptyDescription>
             </EmptyHeader>
             <Button className="md:hidden" onClick={(event) => choose("new", event.currentTarget)}>
               <Plus aria-hidden="true" /> New mission
