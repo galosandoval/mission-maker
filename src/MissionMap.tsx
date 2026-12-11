@@ -40,7 +40,9 @@ export function MissionMap() {
   const { container, status, retry } = useMissionMap(route)
   const mapFeedback = useRef<HTMLParagraphElement>(null)
   const routeFeedback = useRef<HTMLParagraphElement>(null)
+  const placement = useMissionPlanner((state) => state.placement)
   const showMapStatus = status !== 'ready'
+  const showShortcuts = !showMapStatus && placement !== null
   let feedbackClass = ''
   if (showMapStatus) feedbackClass = 'mission-map-status'
   else if (routeStatus) feedbackClass = 'walking-route-status'
@@ -48,6 +50,13 @@ export function MissionMap() {
   return (
     <section className="mission-map" aria-label="Mission map">
       <div className="mission-map-canvas" ref={container} />
+      {showShortcuts && (
+        <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 rounded-full bg-background px-1 font-bold">+</span>
+      )}
+      <p id="map-shortcut-help" hidden={!showShortcuts}
+        className="pointer-events-none absolute top-2 left-2 max-w-[calc(100%-4rem)] rounded bg-background px-2 py-1 text-xs">
+        Use arrow keys to pan. When adding or moving a waypoint, press Shift+Enter to place it at the center or Esc to cancel.
+      </p>
       <div className={feedbackClass}>
         <p ref={mapFeedback} role="status" tabIndex={-1}>
           {showMapStatus ? mapStatusMessages[status] : ''}
@@ -167,6 +176,27 @@ function connectWaypoints(
   place: ReturnType<typeof useMissionPlanner.getState>['place'],
 ) {
   const canvas = map.getCanvas()
+  canvas.setAttribute('aria-keyshortcuts', 'Shift+Enter Escape')
+  canvas.setAttribute('aria-describedby', 'map-shortcut-help')
+
+  function handleShortcut(event: KeyboardEvent) {
+    const { placement, cancelPlacement } = useMissionPlanner.getState()
+    if (!placement || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
+
+    if (event.key === 'Escape' && !event.shiftKey) {
+      event.preventDefault()
+      cancelPlacement()
+    }
+
+    if (event.key === 'Enter' && event.shiftKey) {
+      event.preventDefault()
+      if (event.repeat) return
+      const { lat, lng } = map.getCenter().wrap()
+      place({ latitude: lat, longitude: lng })
+    }
+  }
+
+  canvas.addEventListener('keydown', handleShortcut)
   let markers: Marker[] = []
 
   function syncWaypoints(
@@ -213,6 +243,7 @@ function connectWaypoints(
 
   return () => {
     unsubscribe()
+    canvas.removeEventListener('keydown', handleShortcut)
     markers.forEach((marker) => marker.remove())
   }
 }

@@ -30,6 +30,11 @@
   height: 44px;
 }
 
+.mission-map .mapboxgl-canvas:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+
 .mission-map .mission-map-placing {
   cursor: crosshair;
 }
