@@ -59,7 +59,7 @@ export function getMissionStatus({
   const canSave = Boolean(
     dirty && mission && (saved || mission.waypoints.length > 0),
   );
-  const label = dirty ? "Unsaved changes" : saved ? "All changes saved" : "Draft";
+  const label = dirty ? "Unsaved changes" : saved ? undefined : "Draft";
   const exportableMission =
     saved && !dirty && placement === null && saved.waypoints.length > 0
       ? saved
@@ -87,6 +87,7 @@ function createMissionId() {
 export const useMissionPlanner = create<MissionPlanner>((set, get) => {
   const missions = loadMissions();
   const lastViewed = loadLastMissionViewed();
+  let saveNoticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   function open(destination: Destination, available = get().missions, notice = "") {
     if (typeof destination !== "string") {
@@ -128,10 +129,14 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       return;
     }
 
-    const notice = `${result.mission.name} saved.`;
+    const notice = destination === undefined ? "Mission saved" : `${result.mission.name} saved.`;
     rememberMissionViewed(result.mission.id);
     set({ ...result, guide: null, placement: null, error: "", notice });
     if (destination !== undefined) open(destination, result.missions, notice);
+    clearTimeout(saveNoticeTimer);
+    saveNoticeTimer = setTimeout(() => {
+      if (get().notice === notice) set({ notice: "" });
+    }, 3000);
   }
 
   return {

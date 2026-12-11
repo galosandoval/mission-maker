@@ -62,15 +62,18 @@ export function MissionEditor({
 
   return (
     <div className="mission-details">
-      <p
-        role="status"
-        className="mission-status flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
-      >
-        <span className="shrink-0 font-semibold text-foreground">
-          {missionStatus}
-        </span>
-        {notice && <span className="min-w-0">{notice}</span>}
-      </p>
+      <div role="status" className="mission-status">
+        {(missionStatus || notice) && (
+          <p className="mission-status-pill flex items-center gap-2 text-xs text-muted-foreground">
+            {missionStatus && (
+              <span className="shrink-0 font-semibold text-foreground">
+                {missionStatus}
+              </span>
+            )}
+            {notice && <span className="min-w-0 truncate">{notice}</span>}
+          </p>
+        )}
+      </div>
       <section
         key={mission.id}
         ref={editor}
