@@ -35,6 +35,24 @@ export function parseMissionFile(serialized: string) {
 
 const storagePrefix = "mission-maker.mission.";
 
+const lastMissionViewedKey = "mission-maker.lastMissionViewed";
+
+export function loadLastMissionViewed() {
+  try {
+    return localStorage.getItem(lastMissionViewedKey);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberMissionViewed(id: string) {
+  try {
+    localStorage.setItem(lastMissionViewedKey, id);
+  } catch {
+    return;
+  }
+}
+
 export function loadMissions(): Mission[] {
   try {
     return readMissions(localStorage);

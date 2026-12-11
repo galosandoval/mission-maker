@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { loadMissions, saveMission, waypointSchema } from "./mission-storage";
+import { loadLastMissionViewed, loadMissions, rememberMissionViewed, saveMission, waypointSchema } from "./mission-storage";
 import type { Mission, Waypoint } from "./mission-storage";
 
 export type Destination = string | Mission;
@@ -15,7 +15,9 @@ type MissionPlanner = {
   missions: Mission[];
   mission: Mission | null;
   placement: Placement | null;
+  guide: "first" | "second" | "review" | null;
   pending: Destination | null;
+  selectionVersion: number;
   error: string;
   notice: string;
   select: (destination: Destination) => void;
@@ -49,7 +51,7 @@ export function getMissionStatus({
         : mission.waypoints.length > 0 ||
           mission.name !== `Mission ${mission.number}`),
   );
-  const label = saved ? (dirty ? "Unsaved changes" : "Saved") : "Draft";
+  const label = dirty ? "Unsaved changes" : saved ? "All changes saved" : "Draft";
   return { saved, canSave, dirty, label: mission ? label : undefined };
 }
 
@@ -71,6 +73,9 @@ function createMissionId() {
 }
 
 export const useMissionPlanner = create<MissionPlanner>((set, get) => {
+  const missions = loadMissions();
+  const lastViewed = loadLastMissionViewed();
+
   function open(destination: Destination, available = get().missions, notice = "") {
     if (typeof destination !== "string") {
       const imported = saveMission({ ...destination, id: createMissionId() }, "import");
@@ -88,8 +93,10 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       const number = Math.max(0, ...available.map((item) => item.number)) + 1;
       mission = { id: createMissionId(), number, name: `Mission ${number}`, waypoints: [] };
     }
+    if (mission && destination !== "new") rememberMissionViewed(mission.id);
     set({
       missions: available,
+      guide: destination === "new" ? "first" : null,
       mission,
       placement: destination === "new" ? { kind: "add" } : null,
       pending: null,
@@ -110,19 +117,23 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
     }
 
     const notice = `${result.mission.name} saved.`;
-    set({ ...result, placement: null, error: "", notice });
+    rememberMissionViewed(result.mission.id);
+    set({ ...result, guide: null, placement: null, error: "", notice });
     if (destination !== undefined) open(destination, result.missions, notice);
   }
 
   return {
-    missions: loadMissions(),
-    mission: null,
+    missions,
+    mission: missions.find((mission) => mission.id === lastViewed) ?? null,
+    guide: null,
     placement: null,
     pending: null,
+    selectionVersion: 0,
     error: "",
     notice: "",
     select(destination) {
       const state = get();
+      set({ selectionVersion: state.selectionVersion + 1 });
       if (destination === state.mission?.id) return;
       if (getMissionStatus(state).dirty) set({ pending: destination, error: "" });
       else open(destination);
@@ -144,7 +155,8 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       if (!mission || !dirty) return;
       set({
         mission: saved ?? { ...mission, name: `Mission ${mission.number}`, waypoints: [] },
-        placement: addingPlacement(state.placement),
+        guide: saved ? null : "first",
+        placement: saved ? null : { kind: "add" },
         error: "",
         notice: saved ? "Restored the last save." : "Reset the mission draft.",
       });
@@ -161,9 +173,11 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
         });
       }
     },
-    cancelPlacement: () => set((state) => ({ placement: addingPlacement(state.placement) })),
+    cancelPlacement: () => set(({ guide, placement }) => ({
+      placement: placement?.kind === "move" ? addingPlacement(placement) : guide === "first" ? placement : null,
+    })),
     place(waypoint) {
-      const { mission, placement } = get();
+      const { mission, placement, guide } = get();
       if (!mission || !placement) return;
       const result = waypointSchema.safeParse(waypoint);
       if (!result.success) return;
@@ -171,9 +185,15 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       const waypoints = [...mission.waypoints];
       const index = placement.kind === "add" ? waypoints.length : placement.index;
       waypoints[index] = result.data;
+      let nextGuide = guide;
+      if (guide && placement.kind === "add") {
+        if (waypoints.length >= 2) nextGuide = "review";
+        else if (guide === "first") nextGuide = "second";
+      }
       const action = placement.kind === "add" ? "placed" : "moved";
       set({
         mission: { ...mission, waypoints },
+        guide: nextGuide,
         placement: addingPlacement(placement),
         error: "",
         notice: `Waypoint ${index + 1} ${action}.`,

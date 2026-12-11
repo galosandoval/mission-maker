@@ -19,6 +19,7 @@ import type { Waypoint } from "./mission-storage";
 export function WaypointEditor() {
   const {
     mission,
+    guide,
     placement,
     armPlacement,
     armMove,
@@ -28,39 +29,46 @@ export function WaypointEditor() {
     place,
   } = useMissionPlanner();
   const [moveFormVersion, setMoveFormVersion] = useState(0);
-  const guide = useRef<HTMLHeadingElement>(null);
+  const guideHeading = useRef<HTMLHeadingElement>(null);
   if (!mission) return null;
 
   const { waypoints } = mission;
   const moving = placement?.kind === "move" ? placement.index : null;
-  let prompt = "Add a waypoint";
-  if (moving !== null) prompt = `Move waypoint ${moving + 1}`;
-  else if (placement && waypoints.length === 0)
-    prompt = "Place your first waypoint";
-  else if (placement) prompt = "Add waypoints";
-  else if (waypoints.length >= 2) prompt = "Review your route";
+  let prompt = "Waypoints";
+  let instruction: string | undefined;
+  if (guide === "first") prompt = "Place your first waypoint";
+  if (guide === "second") {
+    prompt = "Add a second waypoint";
+    instruction = "Place a second waypoint to preview the walking route, or save now.";
+  }
+  if (guide === "review") {
+    prompt = "Review your route";
+    instruction = "Check the walking route on the map, then save when you’re ready.";
+  }
 
   function focusGuide() {
-    guide.current?.focus();
+    guideHeading.current?.focus();
   }
 
   return (
     <section className="grid min-w-0 gap-3" aria-labelledby="waypoint-guide">
       <div className="grid gap-2 rounded-md bg-secondary p-3">
-        <div className="flex items-center gap-2">
+        <div role="status" aria-atomic="true" className="flex items-center gap-2">
           <MapPin aria-hidden="true" className="size-4 shrink-0 text-primary" />
           <h2
             id="waypoint-guide"
-            ref={guide}
+            ref={guideHeading}
             tabIndex={-1}
             className="text-sm font-bold"
           >
             {prompt}
           </h2>
         </div>
+        {instruction && <p className="text-sm text-muted-foreground">{instruction}</p>}
         {placement ? (
           <WaypointCoordinates
             key={moving === null ? "add" : `move-${moveFormVersion}`}
+            canCancel={guide !== "first" || moving !== null}
             waypoint={moving === null ? undefined : waypoints[moving]}
             onSubmit={(waypoint) => {
               place(waypoint);
@@ -74,7 +82,7 @@ export function WaypointEditor() {
         ) : (
           <Button
             variant="outline"
-            className="justify-self-start"
+            className="min-h-11 justify-self-start"
             onClick={() => {
               armPlacement();
               focusGuide();
@@ -92,7 +100,7 @@ export function WaypointEditor() {
               key={index}
               variant="outline"
               size="sm"
-              className="grid min-w-0"
+              className={moving === index ? "grid min-w-0 border-primary bg-accent" : "grid min-w-0"}
             >
               <li>
                 <div className="flex min-w-0 items-center justify-between gap-2">
@@ -183,10 +191,12 @@ export function WaypointEditor() {
 
 function WaypointCoordinates({
   waypoint,
+  canCancel,
   onSubmit,
   onCancel,
 }: {
   waypoint: Waypoint | undefined;
+  canCancel: boolean;
   onSubmit: (waypoint: Waypoint) => void;
   onCancel: () => void;
 }) {
@@ -225,7 +235,7 @@ function WaypointCoordinates({
   return (
     <form noValidate className="grid gap-2" onSubmit={submit}>
       <p className="text-sm text-muted-foreground">
-        Use the map or enter coordinates.
+        {waypoint ? "Move the waypoint on the map or enter new coordinates." : "Place waypoints on the map or enter their coordinates."}
       </p>
       <FieldGroup className="grid grid-cols-2 gap-2">
         <PlannerField
@@ -250,12 +260,12 @@ function WaypointCoordinates({
         />
       </FieldGroup>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit">
+        <Button type="submit" className="min-h-11">
           {waypoint ? "Move waypoint" : "Place waypoint"}
         </Button>
-        {waypoint && (
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel move
+        {canCancel && (
+          <Button type="button" variant="outline" className="min-h-11" onClick={onCancel}>
+            {waypoint ? "Cancel move" : "Done adding"}
           </Button>
         )}
       </div>

@@ -79,7 +79,7 @@
 }
 
 @media (min-height: 32rem) {
-  .mission-editor { scroll-padding-block-start: 7.5rem; }
+  .mission-editor { scroll-padding-block-start: 8rem; }
   .mission-editor-header { position: sticky; top: 0; z-index: 1; }
 }
 

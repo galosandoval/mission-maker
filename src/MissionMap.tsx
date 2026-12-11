@@ -2,9 +2,10 @@ import { Crosshair } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { LngLatLike, Map, Marker, MarkerOptions } from 'mapbox-gl'
+import type { Map, Marker, MarkerOptions } from 'mapbox-gl'
 import { Button } from '@/components/ui/button'
 import { useMissionPlanner } from './mission-planner'
+import type { Waypoint } from './mission-storage'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import './mission-map.css'
 
@@ -26,6 +27,7 @@ const directionsResponse = z.object({
     geometry: walkingRouteGeometry,
   })).optional(),
 })
+type Coordinates = [longitude: number, latitude: number]
 type WalkingRoute = z.infer<typeof walkingRouteGeometry>
 
 type MapStatus = 'loading' | 'ready' | 'failed' | 'unsupported' | 'unconfigured'
@@ -59,7 +61,10 @@ export function MissionMap() {
       )}
       <div className="absolute top-2 left-2 grid max-w-[calc(100%-4rem)] justify-items-start gap-2">
         {canPlaceOnMap && (
-          <Button type="button" className="mission-map-touch-only min-h-11" onClick={placeAtCenter}>
+          <Button type="button" className="mission-map-touch-only min-h-11" onClick={() => {
+            placeAtCenter()
+            if (!useMissionPlanner.getState().placement) document.getElementById('waypoint-guide')?.focus()
+          }}>
             {placement.kind === 'move' ? 'Move waypoint here' : 'Place waypoint'}
           </Button>
         )}
@@ -100,6 +105,8 @@ export function MissionMap() {
 function useMissionMap(route: WalkingRoute | null | undefined) {
   const routeMap = useRef<Map | null>(null)
   const currentRoute = useRef(route)
+  const startupCanceled = useRef(false)
+  const startupRouteReady = useRef<((route: WalkingRoute) => void) | null>(null)
   const place = useMissionPlanner((state) => state.place)
   const container = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<MapStatus>(publicToken ? 'loading' : 'unconfigured')
@@ -120,14 +127,30 @@ function useMissionMap(route: WalkingRoute | null | undefined) {
   useLayoutEffect(() => {
     currentRoute.current = route
     if (routeMap.current) drawWalkingRoute(routeMap.current, route)
+    if (route) startupRouteReady.current?.(route)
   }, [route])
 
   useEffect(() => {
     const mapContainer = container.current
     if (!mapContainer || !publicToken) return
 
+    const initialMissionId = useMissionPlanner.getState().mission?.id
+    const initialWaypoints = useMissionPlanner.getState().mission?.waypoints ?? []
+    function cancelStartup() {
+      startupCanceled.current = true
+      startupRouteReady.current = null
+    }
+
+    const stopWatchingPlanner = useMissionPlanner.subscribe((state, previous) => {
+      if (state.mission?.id !== previous.mission?.id ||
+        state.placement !== previous.placement ||
+        state.mission?.waypoints !== previous.mission?.waypoints ||
+        state.selectionVersion !== previous.selectionVersion) cancelStartup()
+    })
+
     let disposed = false
     let map: Map | undefined
+    let disconnectControls: (() => void) | undefined
     let unsubscribe: (() => void) | undefined
     const loadTimeout = window.setTimeout(() => setStatus('failed'), mapLoadTimeoutMs)
 
@@ -148,17 +171,46 @@ function useMissionMap(route: WalkingRoute | null | undefined) {
           style: 'mapbox://styles/mapbox/streets-v12',
           center: [0, 20],
           zoom: 2,
+          projection: 'globe',
           cooperativeGestures: true,
         })
 
+        const currentMission = useMissionPlanner.getState().mission
+        if (currentMission?.id !== initialMissionId && currentMission) {
+          frameCoordinates(map, currentMission.waypoints.map(({ longitude, latitude }) => [longitude, latitude]))
+        }
         unsubscribe = connectWaypoints(map, mapboxgl.Marker, place, setKeyboardPlacement)
 
         const missionMap = map
+        missionMap.on('movestart', ({ originalEvent }) => {
+          if (originalEvent) cancelStartup()
+        })
+        element.addEventListener('click', cancelStartupOnControl, true)
+
+        function cancelStartupOnControl(event: MouseEvent) {
+          if (event.target instanceof Element && event.target.closest('.mapboxgl-ctrl button')) {
+            cancelStartup()
+          }
+        }
+
+        disconnectControls = () => element.removeEventListener('click', cancelStartupOnControl, true)
         missionMap.once('load', () => {
           window.clearTimeout(loadTimeout)
           routeMap.current = missionMap
           setStatus('ready')
           drawWalkingRoute(missionMap, currentRoute.current)
+          if (startupCanceled.current) return
+
+          const frameRoute = frameStartupCamera(
+            missionMap, initialWaypoints, currentRoute.current,
+            () => !disposed && !startupCanceled.current,
+          )
+          if (frameRoute) {
+            startupRouteReady.current = (readyRoute) => {
+              frameRoute(readyRoute)
+              startupRouteReady.current = null
+            }
+          }
         })
         missionMap.on('error', () => {
           if (routeMap.current !== missionMap) setStatus('failed')
@@ -182,6 +234,9 @@ function useMissionMap(route: WalkingRoute | null | undefined) {
       disposed = true
       window.clearTimeout(loadTimeout)
       routeMap.current = null
+      startupRouteReady.current = null
+      stopWatchingPlanner()
+      disconnectControls?.()
       unsubscribe?.()
       map?.remove()
     }
@@ -271,7 +326,9 @@ function connectWaypoints(
       const newWaypointOffscreen = waypointsChanged && waypoints?.some((waypoint, index) =>
         !previousWaypoints.has(waypoint) && !map.getBounds()?.contains(markers[index].getLngLat()),
       )
-      if (missionChanged || activeOffscreen || newWaypointOffscreen) frameWaypoints(map, markers)
+      if (previous && (missionChanged || activeOffscreen || newWaypointOffscreen)) {
+        frameCoordinates(map, markers.map((marker) => marker.getLngLat().toArray()))
+      }
     }
   }
 
@@ -295,17 +352,71 @@ function placeAtMapCenter(map: Map, place: ReturnType<typeof useMissionPlanner.g
   place({ latitude: lat, longitude: lng })
 }
 
-function frameWaypoints(map: Map, markers: Marker[]) {
-  if (markers.length === 0) return
-  const points = markers.map((marker) => marker.getLngLat())
+function frameStartupCamera(
+  map: Map,
+  waypoints: Waypoint[],
+  route: WalkingRoute | null | undefined,
+  isCurrent: () => boolean,
+) {
+  if (waypoints.length === 0) {
+    void getGrantedPosition((position) => {
+      if (isCurrent()) frameCoordinates(map, [position])
+    }, isCurrent)
+    return
+  }
 
-  const origin = points[0].lng
-  const longitudes = points.map(({ lng }) => origin + ((lng - origin + 540) % 360) - 180)
-  const latitudes = points.map(({ lat }) => lat)
-  const southwest: LngLatLike = [Math.min(...longitudes), Math.min(...latitudes)]
-  const northeast: LngLatLike = [Math.max(...longitudes), Math.max(...latitudes)]
+  const points = waypoints.map<Coordinates>(({ longitude, latitude }) => [longitude, latitude])
+  if (route) {
+    frameCoordinates(map, [...points, ...route.coordinates])
+    return
+  }
+
+  frameCoordinates(map, points)
+  if (points.length > 1) {
+    return (readyRoute: WalkingRoute) => frameCoordinates(map, [...points, ...readyRoute.coordinates])
+  }
+}
+
+async function getGrantedPosition(
+  onPosition: (position: Coordinates) => void,
+  isCurrent: () => boolean,
+) {
+  if (!navigator.permissions || !navigator.geolocation) return
+  try {
+    const permission = await navigator.permissions.query({ name: 'geolocation' })
+    if (permission.state !== 'granted' || !isCurrent()) return
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => onPosition([coords.longitude, coords.latitude]),
+      () => {},
+      { timeout: 5000 },
+    )
+  } catch {
+    return
+  }
+}
+
+function frameCoordinates(map: Map, points: Coordinates[]) {
+  if (points.length === 0) return
+  if (points.length === 1) {
+    map.jumpTo({ center: points[0], zoom: 16 })
+    return
+  }
+
+  const [origin] = points[0]
+  let west = origin
+  let east = origin
+  let south = 90
+  let north = -90
+  for (const [longitude, latitude] of points) {
+    const wrapped = origin + ((longitude - origin + 540) % 360) - 180
+    west = Math.min(west, wrapped)
+    east = Math.max(east, wrapped)
+    south = Math.min(south, latitude)
+    north = Math.max(north, latitude)
+  }
+
   const padding = Math.min(48, map.getCanvas().clientHeight / 5)
-  map.fitBounds([southwest, northeast], { padding, maxZoom: 16, duration: 0 })
+  map.fitBounds([[west, south], [east, north]], { padding, maxZoom: 16, duration: 0 })
 }
 
 function useWalkingRoute() {
@@ -360,6 +471,7 @@ function useWalkingRoute() {
 function drawWalkingRoute(map: Map, route: WalkingRoute | null | undefined) {
   if (map.getLayer(routeLayerId)) {
     map.removeLayer(routeLayerId)
+    map.removeLayer(`${routeLayerId}-outline`)
     map.removeSource(routeLayerId)
   }
   if (!route) return
@@ -367,6 +479,13 @@ function drawWalkingRoute(map: Map, route: WalkingRoute | null | undefined) {
   map.addSource(routeLayerId, {
     type: 'geojson',
     data: { type: 'Feature', properties: {}, geometry: route },
+  })
+  map.addLayer({
+    id: `${routeLayerId}-outline`,
+    type: 'line',
+    source: routeLayerId,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#fff', 'line-width': 8 },
   })
   map.addLayer({
     id: routeLayerId,

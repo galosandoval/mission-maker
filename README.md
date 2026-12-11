@@ -21,10 +21,11 @@ Open http://localhost:5173 or the URL Vite prints if that port is busy. To try t
 
 ## Design decisions
 
-- **Guide one waypoint at a time.** A new mission opens in placement mode, so the first decision is where to start. After each placement, the same map is available for exploring. The guide prompts for route review as soon as two waypoints are available.
+- **Keep placing as the guide advances.** A new mission opens in placement mode. Add waypoints in succession, or choose **Done adding** after the first waypoint to browse the map. The guide prompts for route review as soon as two waypoints are available.
 - **Keep the map central.** The first implementation used coordinate fields. Map placement made it easier to choose points in context, and the fields stayed available for precise and keyboard entry. The saved list sits beside the map on desktop and opens from **Missions** on mobile to preserve map space.
+- **Resume where you left off.** On reload, the map frames the last viewed saved mission. If it has no waypoints, the app uses device location when permission is already granted and a fix is available. The globe is the default, and **Find my location** is available from the map controls.
 - **Save explicitly.** Users can try edits before committing them, and switching missions with unsaved changes prompts them to save, discard, or keep editing. A single waypoint is enough to save a new mission, even if routing is unavailable. The trade-off is that users need to save before closing or refreshing the page.
 
 ## Assumptions and next steps
 
-Missions are single-user plans stored in the current browser. Waypoints are visited in placement order, and the map and walking directions depend on Mapbox and an internet connection. With more time, I would add JSON import and export so users can back up missions and move them between browsers.
+Missions are single-user plans stored in the current browser. Waypoints are visited in placement order, and the map and walking directions depend on Mapbox and an internet connection. Use JSON import and export to back up missions or move them between browsers. With more time, I would add an undo action for individual waypoint edits.

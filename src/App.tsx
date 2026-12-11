@@ -83,8 +83,16 @@ function App() {
                 <PlannerField label="Mission name" id="mission-name" ref={nameInput} required
                   value={mission.name} error={nameError}
                   onChange={(event) => rename(event.target.value)} />
-                <Button type="submit" disabled={!canSave} className="col-start-2 mt-6 self-start">Save</Button>
+                <Button type="submit" disabled={!canSave} className="col-start-2 mt-6 min-h-11 self-start">Save</Button>
               </form>
+              <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                <span className="rounded-full border bg-muted px-2 py-0.5 font-medium text-foreground">{missionStatus}</span>
+                {planner.notice && <span>{planner.notice}</span>}
+              </p>
+              {planner.error && planner.pending === null && <p role="alert" className="text-sm text-destructive">{planner.error}</p>}
+            </div>
+            <div className="grid gap-3 p-3">
+              <WaypointEditor key={mission.id} />
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" className="min-h-11" onClick={() => {
                   if (!name.success) {
@@ -106,14 +114,6 @@ function App() {
                   }}>{saved ? "Restore last save" : "Reset draft"}</Button>
                 )}
               </div>
-              <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <span className="rounded-full border bg-muted px-2 py-0.5 font-medium text-foreground">{missionStatus}</span>
-                {planner.notice && <span>{planner.notice}</span>}
-              </p>
-              {planner.error && planner.pending === null && <p role="alert" className="text-sm text-destructive">{planner.error}</p>}
-            </div>
-            <div className="p-3">
-              <WaypointEditor key={mission.id} />
             </div>
           </section>
         ) : (
