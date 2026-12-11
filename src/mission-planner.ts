@@ -35,6 +35,13 @@ type MissionPlanner = {
   remove: (index: number) => void;
 };
 
+function guideForWaypointCount(guide: MissionPlanner["guide"], count: number): MissionPlanner["guide"] {
+  if (guide === null) return null;
+  if (count === 0) return "first";
+  if (count === 1) return "second";
+  return "review";
+}
+
 export function getMissionStatus({
   mission,
   missions,
@@ -190,15 +197,10 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       const waypoints = [...mission.waypoints];
       const index = placement.kind === "add" ? waypoints.length : placement.index;
       waypoints[index] = result.data;
-      let nextGuide = guide;
-      if (guide && placement.kind === "add") {
-        if (waypoints.length >= 2) nextGuide = "review";
-        else if (guide === "first") nextGuide = "second";
-      }
       const action = placement.kind === "add" ? "placed" : "moved";
       set({
         mission: { ...mission, waypoints },
-        guide: nextGuide,
+        guide: guideForWaypointCount(guide, waypoints.length),
         placement: addingPlacement(placement),
         error: "",
         notice: `Waypoint ${index + 1} ${action}.`,
@@ -230,8 +232,9 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       });
     },
     remove(index) {
-      const { mission, placement } = get();
+      const { mission, placement, guide } = get();
       if (!mission?.waypoints[index]) return;
+      const waypoints = mission.waypoints.filter((_, position) => position !== index);
       let nextPlacement = placement;
       if (placement?.kind === "move") {
         if (placement.index === index) nextPlacement = addingPlacement(placement);
@@ -240,7 +243,8 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
         }
       }
       set({
-        mission: { ...mission, waypoints: mission.waypoints.filter((_, position) => position !== index) },
+        mission: { ...mission, waypoints },
+        guide: guideForWaypointCount(guide, waypoints.length),
         placement: nextPlacement,
         error: "",
         notice: `Waypoint ${index + 1} removed.`,
