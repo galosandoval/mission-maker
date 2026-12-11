@@ -28,9 +28,7 @@ function App() {
     select, rename, cancelSwitch, discardAndSwitch, mission,
     save: saveMission, saveAndSwitch: saveBeforeSwitch,
   } = planner;
-  const { saved, canSave, dirty } = getMissionStatus(planner);
-  const status = [planner.notice, planner.mission && (dirty || !saved) && "Unsaved changes."]
-    .filter(Boolean).join(" ");
+  const { canSave, label: missionStatus } = getMissionStatus(planner);
   const name = missionNameSchema.safeParse(planner.mission?.name ?? "");
   const nameError = nameChecked ? name.error?.issues[0]?.message : undefined;
 
@@ -82,7 +80,10 @@ function App() {
                   onChange={(event) => rename(event.target.value)} />
                 <Button type="submit" disabled={!canSave} className="col-start-2 mt-6 self-start">Save</Button>
               </form>
-              <p role="status" className="text-sm text-muted-foreground empty:absolute">{status}</p>
+              <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                <span className="rounded-full border bg-muted px-2 py-0.5 font-medium text-foreground">{missionStatus}</span>
+                {planner.notice && <span>{planner.notice}</span>}
+              </p>
               {planner.error && planner.pending === null && <p role="alert" className="text-sm text-destructive">{planner.error}</p>}
             </div>
             <div className="p-3">

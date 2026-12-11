@@ -43,7 +43,8 @@ export function getMissionStatus({
         : mission.waypoints.length > 0 ||
           mission.name !== `Mission ${mission.number}`),
   );
-  return { saved, canSave, dirty };
+  const label = saved ? (dirty ? "Unsaved changes" : "Saved") : "Draft";
+  return { saved, canSave, dirty, label: mission ? label : undefined };
 }
 
 function createMissionId() {
