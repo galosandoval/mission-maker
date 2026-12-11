@@ -4,7 +4,12 @@ import type { Mission, Waypoint } from "./mission-storage";
 
 export type Destination = string | Mission;
 
-type Placement = { kind: "add" } | { kind: "move"; index: number };
+type Placement = { kind: "add" } | { kind: "move"; index: number; resumeAdding: boolean };
+
+function addingPlacement(placement: Placement | null): Placement | null {
+  if (placement?.kind === "add") return placement;
+  return placement?.resumeAdding ? { kind: "add" } : null;
+}
 
 type MissionPlanner = {
   missions: Mission[];
@@ -105,7 +110,7 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
     }
 
     const notice = `${result.mission.name} saved.`;
-    set({ ...result, error: "", notice });
+    set({ ...result, placement: null, error: "", notice });
     if (destination !== undefined) open(destination, result.missions, notice);
   }
 
@@ -139,7 +144,7 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       if (!mission || !dirty) return;
       set({
         mission: saved ?? { ...mission, name: `Mission ${mission.number}`, waypoints: [] },
-        placement: null,
+        placement: addingPlacement(state.placement),
         error: "",
         notice: saved ? "Restored the last save." : "Reset the mission draft.",
       });
@@ -148,11 +153,15 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       if (get().mission) set({ placement: { kind: "add" }, notice: "" });
     },
     armMove(index) {
-      if (get().mission?.waypoints[index]) {
-        set({ placement: { kind: "move", index }, notice: "" });
+      const { mission, placement } = get();
+      if (mission?.waypoints[index]) {
+        set({
+          placement: { kind: "move", index, resumeAdding: addingPlacement(placement) !== null },
+          notice: "",
+        });
       }
     },
-    cancelPlacement: () => set({ placement: null }),
+    cancelPlacement: () => set((state) => ({ placement: addingPlacement(state.placement) })),
     place(waypoint) {
       const { mission, placement } = get();
       if (!mission || !placement) return;
@@ -165,7 +174,7 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       const action = placement.kind === "add" ? "placed" : "moved";
       set({
         mission: { ...mission, waypoints },
-        placement: null,
+        placement: addingPlacement(placement),
         error: "",
         notice: `Waypoint ${index + 1} ${action}.`,
       });
@@ -184,8 +193,8 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
 
       let nextPlacement = placement;
       if (placement?.kind === "move") {
-        if (placement.index === index) nextPlacement = { kind: "move", index: destination };
-        if (placement.index === destination) nextPlacement = { kind: "move", index };
+        if (placement.index === index) nextPlacement = { ...placement, index: destination };
+        if (placement.index === destination) nextPlacement = { ...placement, index };
       }
 
       set({
@@ -200,9 +209,9 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       if (!mission?.waypoints[index]) return;
       let nextPlacement = placement;
       if (placement?.kind === "move") {
-        if (placement.index === index) nextPlacement = null;
+        if (placement.index === index) nextPlacement = addingPlacement(placement);
         else if (placement.index > index) {
-          nextPlacement = { kind: "move", index: placement.index - 1 };
+          nextPlacement = { ...placement, index: placement.index - 1 };
         }
       }
       set({

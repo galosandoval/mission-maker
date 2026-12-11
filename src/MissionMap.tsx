@@ -1,3 +1,4 @@
+import { Crosshair } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -12,6 +13,7 @@ const publicToken = accessToken?.startsWith('pk.') ? accessToken : undefined
 const walkingProfile = 'mapbox/walking'
 const maxRouteWaypoints = 25
 const mapLoadTimeoutMs = 20_000
+const touchPointerQuery = '(pointer: coarse)'
 const routeLayerId = 'walking-route'
 const walkingRouteGeometry = z.object({
   type: z.literal('LineString'),
@@ -37,12 +39,12 @@ const mapStatusMessages = {
 
 export function MissionMap() {
   const { route, status: routeStatus, retry: retryRoute } = useWalkingRoute()
-  const { container, status, retry } = useMissionMap(route)
+  const { container, status, retry, keyboardPlacement, placeAtCenter } = useMissionMap(route)
   const mapFeedback = useRef<HTMLParagraphElement>(null)
   const routeFeedback = useRef<HTMLParagraphElement>(null)
   const placement = useMissionPlanner((state) => state.placement)
   const showMapStatus = status !== 'ready'
-  const showShortcuts = !showMapStatus && placement !== null
+  const canPlaceOnMap = !showMapStatus && placement !== null
   let feedbackClass = ''
   if (showMapStatus) feedbackClass = 'mission-map-status'
   else if (routeStatus) feedbackClass = 'walking-route-status'
@@ -50,13 +52,24 @@ export function MissionMap() {
   return (
     <section className="mission-map" aria-label="Mission map">
       <div className="mission-map-canvas" ref={container} />
-      {showShortcuts && (
-        <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 rounded-full bg-background px-1 font-bold">+</span>
+      {canPlaceOnMap && (
+        <span className={keyboardPlacement ? 'mission-map-crosshair' : 'mission-map-crosshair mission-map-touch-only'}>
+          <Crosshair aria-hidden="true" className="size-7" />
+        </span>
       )}
-      <p id="map-shortcut-help" hidden={!showShortcuts}
-        className="pointer-events-none absolute top-2 left-2 max-w-[calc(100%-4rem)] rounded bg-background px-2 py-1 text-xs">
-        Use arrow keys to pan. When adding or moving a waypoint, press Shift+Enter to place it at the center or Esc to cancel.
-      </p>
+      <div className="absolute top-2 left-2 grid max-w-[calc(100%-4rem)] justify-items-start gap-2">
+        {canPlaceOnMap && (
+          <Button type="button" className="mission-map-touch-only min-h-11" onClick={placeAtCenter}>
+            {placement.kind === 'move' ? 'Move waypoint here' : 'Place waypoint'}
+          </Button>
+        )}
+        <p id="map-shortcut-help" role="status" hidden={!canPlaceOnMap}
+          className="pointer-events-none rounded bg-background px-2 py-1 text-xs">
+          {keyboardPlacement
+            ? 'Arrow keys to pan · Enter to place · Esc to exit keyboard placement'
+            : 'Focus the map and press Shift+Enter for keyboard placement.'}
+        </p>
+      </div>
       <div className={feedbackClass}>
         <p ref={mapFeedback} role="status" tabIndex={-1}>
           {showMapStatus ? mapStatusMessages[status] : ''}
@@ -91,9 +104,16 @@ function useMissionMap(route: WalkingRoute | null | undefined) {
   const container = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<MapStatus>(publicToken ? 'loading' : 'unconfigured')
   const [attempt, setAttempt] = useState(0)
+  const [keyboardPlacement, setKeyboardPlacement] = useState(false)
+
+  function placeAtCenter() {
+    const map = routeMap.current
+    if (map) placeAtMapCenter(map, place)
+  }
 
   function retry() {
     setStatus('loading')
+    setKeyboardPlacement(false)
     setAttempt((value) => value + 1)
   }
 
@@ -131,7 +151,7 @@ function useMissionMap(route: WalkingRoute | null | undefined) {
           cooperativeGestures: true,
         })
 
-        unsubscribe = connectWaypoints(map, mapboxgl.Marker, place)
+        unsubscribe = connectWaypoints(map, mapboxgl.Marker, place, setKeyboardPlacement)
 
         const missionMap = map
         missionMap.once('load', () => {
@@ -167,32 +187,42 @@ function useMissionMap(route: WalkingRoute | null | undefined) {
     }
   }, [attempt, place])
 
-  return { container, status, retry }
+  return { container, status, retry, keyboardPlacement, placeAtCenter }
 }
 
 function connectWaypoints(
   map: Map,
   WaypointMarker: new (options: MarkerOptions) => Marker,
   place: ReturnType<typeof useMissionPlanner.getState>['place'],
+  onKeyboardPlacementChange: (active: boolean) => void,
 ) {
   const canvas = map.getCanvas()
-  canvas.setAttribute('aria-keyshortcuts', 'Shift+Enter Escape')
-  canvas.setAttribute('aria-describedby', 'map-shortcut-help')
+  const touchPointer = window.matchMedia(touchPointerQuery)
+  let keyboardPlacement = false
+
+  function setKeyboardPlacement(active: boolean) {
+    if (keyboardPlacement === active) return
+    keyboardPlacement = active
+    onKeyboardPlacementChange(active)
+  }
 
   function handleShortcut(event: KeyboardEvent) {
-    const { placement, cancelPlacement } = useMissionPlanner.getState()
+    const { placement } = useMissionPlanner.getState()
     if (!placement || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
-
-    if (event.key === 'Escape' && !event.shiftKey) {
-      event.preventDefault()
-      cancelPlacement()
-    }
 
     if (event.key === 'Enter' && event.shiftKey) {
       event.preventDefault()
-      if (event.repeat) return
-      const { lat, lng } = map.getCenter().wrap()
-      place({ latitude: lat, longitude: lng })
+      if (!event.repeat) setKeyboardPlacement(true)
+      return
+    }
+
+    if (!keyboardPlacement || event.shiftKey) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setKeyboardPlacement(false)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      if (!event.repeat) placeAtMapCenter(map, place)
     }
   }
 
@@ -203,8 +233,18 @@ function connectWaypoints(
     state: ReturnType<typeof useMissionPlanner.getState>,
     previous?: ReturnType<typeof useMissionPlanner.getState>,
   ) {
+    const missionChanged = state.mission?.id !== previous?.mission?.id
+    if (!state.placement || missionChanged) setKeyboardPlacement(false)
+
     if (!previous || state.placement !== previous.placement) {
       canvas.classList.toggle('mission-map-placing', state.placement !== null)
+      if (state.placement) {
+        canvas.setAttribute('aria-keyshortcuts', 'Shift+Enter Enter Escape')
+        canvas.setAttribute('aria-describedby', 'map-shortcut-help')
+      } else {
+        canvas.removeAttribute('aria-keyshortcuts')
+        canvas.removeAttribute('aria-describedby')
+      }
     }
 
     const waypoints = state.mission?.waypoints
@@ -227,14 +267,16 @@ function connectWaypoints(
       })
       const activeMarker = moving === null ? undefined : markers[moving]
       const activeOffscreen = activeMarker && !map.getBounds()?.contains(activeMarker.getLngLat())
-      const missionChanged = state.mission?.id !== previous?.mission?.id
-      if (waypointsChanged || activeOffscreen) {
-        frameWaypoints(map, markers, missionChanged || Boolean(activeOffscreen))
-      }
+      const previousWaypoints = new Set(previous?.mission?.waypoints)
+      const newWaypointOffscreen = waypointsChanged && waypoints?.some((waypoint, index) =>
+        !previousWaypoints.has(waypoint) && !map.getBounds()?.contains(markers[index].getLngLat()),
+      )
+      if (missionChanged || activeOffscreen || newWaypointOffscreen) frameWaypoints(map, markers)
     }
   }
 
   map.on('click', ({ lngLat }) => {
+    if (touchPointer.matches) return
     const { lat, lng } = lngLat.wrap()
     place({ latitude: lat, longitude: lng })
   })
@@ -248,11 +290,14 @@ function connectWaypoints(
   }
 }
 
-function frameWaypoints(map: Map, markers: Marker[], missionChanged: boolean) {
+function placeAtMapCenter(map: Map, place: ReturnType<typeof useMissionPlanner.getState>['place']) {
+  const { lat, lng } = map.getCenter().wrap()
+  place({ latitude: lat, longitude: lng })
+}
+
+function frameWaypoints(map: Map, markers: Marker[]) {
   if (markers.length === 0) return
   const points = markers.map((marker) => marker.getLngLat())
-  const bounds = map.getBounds()
-  if (!missionChanged && points.every((point) => bounds?.contains(point))) return
 
   const origin = points[0].lng
   const longitudes = points.map(({ lng }) => origin + ((lng - origin + 540) % 360) - 180)

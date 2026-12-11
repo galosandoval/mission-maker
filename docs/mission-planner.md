@@ -15,11 +15,16 @@ planner a game-like feel. Keep controls clearly labeled and keyboard operable.
 
 1. **New mission** starts a draft and immediately activates placement of the
    first waypoint.
-2. After placing the first waypoint, users can save or activate **Add waypoint**
-   to place one more point. Each placement action handles a single waypoint.
-3. After the second waypoint, show **Review your route** and request a walking
-   route through the waypoints in order. Keep editing and **Save** available
-   while the route loads and when no route is available.
+2. **Add waypoint** starts continuous placement on an open mission. On desktop,
+   click the map to add points. On touch devices, pan the map under the crosshair
+   and use **Place waypoint**. Saving ends placement. Switching away closes the
+   current mission's placement session.
+3. From the focused map, press **Shift+Enter** to show the keyboard crosshair,
+   use the arrow keys to pan and **Enter** to place a point. **Esc** exits keyboard
+   placement while keeping the mission in add mode.
+4. After the second waypoint, request a walking route through the waypoints in
+   order. Keep editing and **Save** available while the route loads and when no
+   route is available.
 
 Prompts persist until the relevant action is completed or the user explicitly
 advances. Provide latitude and longitude fields for placing and moving

@@ -39,6 +39,20 @@
   cursor: crosshair;
 }
 
+.mission-map-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+@media not (pointer: coarse) {
+  .mission-map .mission-map-touch-only {
+    display: none;
+  }
+}
+
 .mission-map .mission-map-waypoint {
   display: grid;
   place-items: center;
