@@ -38,7 +38,8 @@ type MissionPlanner = {
 export function getMissionStatus({
   mission,
   missions,
-}: Pick<MissionPlanner, "mission" | "missions">) {
+  placement,
+}: Pick<MissionPlanner, "mission" | "missions" | "placement">) {
   const saved = missions.find((candidate) => candidate.id === mission?.id);
   const dirty = Boolean(
     mission &&
@@ -52,7 +53,11 @@ export function getMissionStatus({
     dirty && mission && (saved || mission.waypoints.length > 0),
   );
   const label = dirty ? "Unsaved changes" : saved ? "All changes saved" : "Draft";
-  return { saved, canSave, dirty, label: mission ? label : undefined };
+  const exportableMission =
+    saved && !dirty && placement === null && saved.waypoints.length > 0
+      ? saved
+      : undefined;
+  return { saved, canSave, dirty, exportableMission, label: mission ? label : undefined };
 }
 
 function createMissionId() {

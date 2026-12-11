@@ -69,6 +69,7 @@ function App() {
     canSave,
     dirty,
     saved,
+    exportableMission,
     label: missionStatus,
   } = getMissionStatus(planner);
   const name = missionNameSchema.safeParse(planner.mission?.name ?? "");
@@ -113,16 +114,9 @@ function App() {
   }
 
   function downloadMission() {
-    const { mission } = useMissionPlanner.getState();
-    if (!mission || mission.waypoints.length === 0) return;
-
-    const exportName = missionNameSchema.safeParse(mission.name);
-    if (!exportName.success) {
-      setNameChecked(true);
-      nameInput.current?.focus();
-      return;
-    }
-    exportMission({ ...mission, name: exportName.data });
+    const { exportableMission } = getMissionStatus(useMissionPlanner.getState());
+    if (!exportableMission || exportableMission.id !== missionId) return;
+    exportMission(exportableMission);
   }
 
   return (
@@ -240,17 +234,18 @@ function App() {
               >
                 <div className="grid gap-3 p-3">
                   <WaypointEditor key={mission.id} />
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-11"
-                      disabled={mission.waypoints.length === 0}
-                      onClick={downloadMission}
-                    >
-                      <FileDown aria-hidden="true" />
-                      Export JSON
-                    </Button>
+                  <div className="flex flex-wrap gap-2 empty:hidden">
+                    {exportableMission && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11"
+                        onClick={downloadMission}
+                      >
+                        <FileDown aria-hidden="true" />
+                        Export JSON
+                      </Button>
+                    )}
                     <ConfirmationDialog
                       trigger={
                         dirty ? (
