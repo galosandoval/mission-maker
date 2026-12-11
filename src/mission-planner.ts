@@ -40,9 +40,6 @@ export function getMissionStatus({
   missions,
 }: Pick<MissionPlanner, "mission" | "missions">) {
   const saved = missions.find((candidate) => candidate.id === mission?.id);
-  const canSave = Boolean(
-    mission && (saved || mission.waypoints.length > 0),
-  );
   const dirty = Boolean(
     mission &&
       (saved
@@ -50,6 +47,9 @@ export function getMissionStatus({
           JSON.stringify(saved.waypoints) !== JSON.stringify(mission.waypoints)
         : mission.waypoints.length > 0 ||
           mission.name !== `Mission ${mission.number}`),
+  );
+  const canSave = Boolean(
+    dirty && mission && (saved || mission.waypoints.length > 0),
   );
   const label = dirty ? "Unsaved changes" : saved ? "All changes saved" : "Draft";
   return { saved, canSave, dirty, label: mission ? label : undefined };
