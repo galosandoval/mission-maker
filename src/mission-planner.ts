@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { loadMissions, saveMission, waypointSchema } from "./mission-storage";
 import type { Mission, Waypoint } from "./mission-storage";
 
-export type Destination = string;
+export type Destination = string | Mission;
 
 type Placement = { kind: "add" } | { kind: "move"; index: number };
 
@@ -18,6 +18,7 @@ type MissionPlanner = {
   saveAndSwitch: () => void;
   discardAndSwitch: () => void;
   cancelSwitch: () => void;
+  resetChanges: () => void;
   armPlacement: () => void;
   armMove: (index: number) => void;
   cancelPlacement: () => void;
@@ -66,6 +67,17 @@ function createMissionId() {
 
 export const useMissionPlanner = create<MissionPlanner>((set, get) => {
   function open(destination: Destination, available = get().missions, notice = "") {
+    if (typeof destination !== "string") {
+      const imported = saveMission({ ...destination, id: createMissionId() }, "import");
+      if (!imported) {
+        set({ error: "Could not save the imported mission. Check that browser storage is available and try again." });
+        return;
+      }
+
+      open(imported.mission.id, imported.missions, `${imported.mission.name} imported.`);
+      return;
+    }
+
     let mission = available.find((item) => item.id === destination) ?? null;
     if (destination === "new") {
       const number = Math.max(0, ...available.map((item) => item.number)) + 1;
@@ -86,15 +98,15 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
     const { mission } = state;
     const { saved, canSave } = getMissionStatus(state);
     if (!mission || !canSave) return;
-    const result = saveMission(mission, !saved);
+    const result = saveMission(mission, saved ? "update" : "create");
     if (!result) {
       set({ error: "Could not save this mission. Your edits are still here.", notice: "" });
       return;
     }
 
     const notice = `${result.mission.name} saved.`;
+    set({ ...result, error: "", notice });
     if (destination !== undefined) open(destination, result.missions, notice);
-    else set({ ...result, error: "", notice });
   }
 
   return {
@@ -120,6 +132,18 @@ export const useMissionPlanner = create<MissionPlanner>((set, get) => {
       if (pending !== null) open(pending);
     },
     cancelSwitch: () => set({ pending: null }),
+    resetChanges() {
+      const state = get();
+      const { mission } = state;
+      const { saved, dirty } = getMissionStatus(state);
+      if (!mission || !dirty) return;
+      set({
+        mission: saved ?? { ...mission, name: `Mission ${mission.number}`, waypoints: [] },
+        placement: null,
+        error: "",
+        notice: saved ? "Restored the last save." : "Reset the mission draft.",
+      });
+    },
     armPlacement() {
       if (get().mission) set({ placement: { kind: "add" }, notice: "" });
     },

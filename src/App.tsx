@@ -16,7 +16,8 @@ import { PlannerField } from "./PlannerField";
 import { WaypointEditor } from "./WaypointEditor";
 import { getMissionStatus, useMissionPlanner } from "./mission-planner";
 import type { Destination } from "./mission-planner";
-import { missionNameSchema } from "./mission-storage";
+import { missionNameSchema, parseMissionFile } from "./mission-storage";
+import type { Mission } from "./mission-storage";
 
 function App() {
   const planner = useMissionPlanner();
@@ -25,20 +26,21 @@ function App() {
   const nameInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLElement>(null);
   const {
-    select, rename, cancelSwitch, discardAndSwitch, mission,
+    select, rename, cancelSwitch, discardAndSwitch, resetChanges, mission,
     save: saveMission, saveAndSwitch: saveBeforeSwitch,
   } = planner;
-  const { canSave, label: missionStatus } = getMissionStatus(planner);
+  const { canSave, dirty, saved, label: missionStatus } = getMissionStatus(planner);
   const name = missionNameSchema.safeParse(planner.mission?.name ?? "");
   const nameError = nameChecked ? name.error?.issues[0]?.message : undefined;
 
   const missionId = mission?.id;
+  const importing = planner.pending !== null && typeof planner.pending !== "string";
   useLayoutEffect(() => {
     if (missionId) editor.current?.focus();
   }, [missionId]);
 
   function choose(destination: Destination, origin: HTMLButtonElement | null) {
-    switchOrigin.current = { button: origin, missionId };
+    switchOrigin.current = { button: origin, missionId: useMissionPlanner.getState().mission?.id };
     select(destination);
     if (useMissionPlanner.getState().pending === null) setNameChecked(false);
   }
@@ -64,7 +66,10 @@ function App() {
           <Compass aria-hidden="true" className="size-6 text-[#cce2a8]" />
           Mission Maker
         </h1>
-        <MobileMissions onSelect={choose} />
+        <div className="flex flex-wrap justify-end gap-2">
+          <MissionImport onSelect={choose} />
+          <MobileMissions onSelect={choose} />
+        </div>
       </header>
       <aside className="hidden overflow-y-auto border-e bg-background p-4 md:block">
         <MissionList onSelect={choose} />
@@ -80,6 +85,27 @@ function App() {
                   onChange={(event) => rename(event.target.value)} />
                 <Button type="submit" disabled={!canSave} className="col-start-2 mt-6 self-start">Save</Button>
               </form>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" className="min-h-11" onClick={() => {
+                  if (!name.success) {
+                    setNameChecked(true);
+                    nameInput.current?.focus();
+                    return;
+                  }
+                  exportMission({ ...mission, name: name.data });
+                }}>Export JSON</Button>
+                {dirty && (
+                  <Button type="button" variant="outline" className="min-h-11" onClick={() => {
+                    const message = saved
+                      ? "Discard your edits and restore the last save?"
+                      : "Discard your edits and reset this draft?";
+                    if (!window.confirm(message)) return;
+                    resetChanges();
+                    setNameChecked(false);
+                    nameInput.current?.focus();
+                  }}>{saved ? "Restore last save" : "Reset draft"}</Button>
+                )}
+              </div>
               <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <span className="rounded-full border bg-muted px-2 py-0.5 font-medium text-foreground">{missionStatus}</span>
                 {planner.notice && <span>{planner.notice}</span>}
@@ -100,6 +126,7 @@ function App() {
                   : "Start a new mission, then place your first waypoint on the map or enter its coordinates."}
               </EmptyDescription>
             </EmptyHeader>
+            {planner.error && <p role="alert" className="text-sm text-destructive">{planner.error}</p>}
             <Button className="md:hidden" onClick={(event) => choose("new", event.currentTarget)}>
               <Plus aria-hidden="true" /> New mission
             </Button>
@@ -107,7 +134,7 @@ function App() {
         )}
       </main>
       <SwitchDialog
-        open={planner.pending !== null} canSave={canSave}
+        open={planner.pending !== null} canSave={canSave} importing={importing}
         error={planner.error || nameError}
         onSave={saveAndSwitch}
         onCancel={cancelSwitch}
@@ -124,6 +151,68 @@ function App() {
       />
     </div>
   );
+}
+
+function MissionImport({
+  onSelect,
+}: {
+  onSelect: (destination: Destination, origin: HTMLButtonElement | null) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
+
+  async function readFile(file: File) {
+    setReading(true);
+    setError("");
+    let serialized: string;
+    try {
+      serialized = await file.text();
+    } catch {
+      setError("Could not read the file. Choose a readable JSON file and try again.");
+      return;
+    } finally {
+      setReading(false);
+    }
+
+    const result = parseMissionFile(serialized);
+    if (result.mission) onSelect(result.mission, trigger.current);
+    else setError(result.error);
+  }
+
+  return (
+    <div className="relative">
+      <Button ref={trigger} variant="secondary" className="min-h-11" aria-disabled={reading}
+        onClick={() => { if (!reading) input.current?.click(); }}>
+        {reading ? "Reading file…" : "Import JSON"}
+      </Button>
+      <input ref={input} type="file" accept=".json,application/json" hidden onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) void readFile(file);
+      }} />
+      {error && (
+        <div className="absolute end-0 top-full z-20 mt-2 grid w-[min(16rem,65vw)] gap-2 rounded-md border bg-background p-3 text-sm text-foreground shadow-md">
+          <p role="alert">{error}</p>
+          <Button variant="outline" className="min-h-11 justify-self-end" onClick={() => {
+            setError("");
+            trigger.current?.focus();
+          }}>Dismiss</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function exportMission(mission: Mission) {
+  const file = new Blob([JSON.stringify(mission, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `mission-${mission.number}.json`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function MobileMissions({
@@ -212,10 +301,11 @@ function MissionList({
 }
 
 function SwitchDialog({
-  open, canSave, error, onSave, onCancel, onDiscard, onClose,
+  open, canSave, importing, error, onSave, onCancel, onDiscard, onClose,
 }: {
   open: boolean;
   canSave: boolean;
+  importing: boolean;
   error: string | undefined;
   onSave: () => void;
   onCancel: () => void;
@@ -231,13 +321,13 @@ function SwitchDialog({
         }}>
         <AlertDialogHeader>
           <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
-          <AlertDialogDescription>Save your current mission before switching?</AlertDialogDescription>
+          <AlertDialogDescription>{importing ? "Save your current mission before importing?" : "Save your current mission before switching?"}</AlertDialogDescription>
         </AlertDialogHeader>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <AlertDialogFooter className="flex-col sm:flex-row">
           <AlertDialogCancel className="min-h-11">Keep editing</AlertDialogCancel>
-          <Button variant="outline" onClick={onDiscard}>Discard and switch</Button>
-          <Button disabled={!canSave} onClick={onSave}>Save and switch</Button>
+          <Button variant="outline" onClick={onDiscard}>{importing ? "Discard and import" : "Discard and switch"}</Button>
+          <Button disabled={!canSave} onClick={onSave}>{importing ? "Save and import" : "Save and switch"}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

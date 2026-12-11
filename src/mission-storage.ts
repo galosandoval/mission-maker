@@ -17,6 +17,22 @@ const missionSchema = z.object({
 export type Mission = z.infer<typeof missionSchema>;
 export type Waypoint = z.infer<typeof waypointSchema>;
 
+export function parseMissionFile(serialized: string) {
+  let data: unknown;
+  try {
+    data = JSON.parse(serialized);
+  } catch {
+    return { error: "This file is not valid JSON. Check its syntax or choose a Mission Maker export." };
+  }
+
+  const result = missionSchema.safeParse(data);
+  if (result.success) return { mission: result.data };
+
+  const issue = result.error.issues[0];
+  const field = issue.path.join(".") || "mission";
+  return { error: `Check ${field} in the mission file. ${issue.message}` };
+}
+
 const storagePrefix = "mission-maker.mission.";
 
 export function loadMissions(): Mission[] {
@@ -27,16 +43,16 @@ export function loadMissions(): Mission[] {
   }
 }
 
-export function saveMission(mission: Mission, isDraft: boolean) {
+export function saveMission(mission: Mission, mode: "create" | "update" | "import") {
   try {
     const storage = localStorage;
     const missions = readMissions(storage);
-    const number = isDraft
+    const number = mode !== "update"
       ? Math.max(0, ...missions.map((item) => item.number)) + 1
       : mission.number;
     const name = missionNameSchema.safeParse(mission.name);
     if (!name.success) return;
-    const useDefaultName = isDraft && name.data === `Mission ${mission.number}`;
+    const useDefaultName = mode === "create" && name.data === `Mission ${mission.number}`;
     const result = missionSchema.safeParse({
       ...mission,
       number,
