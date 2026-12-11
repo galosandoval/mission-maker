@@ -58,10 +58,7 @@ function App() {
           />
           Mission Maker
         </h1>
-        <div className="flex shrink-0 items-start gap-1.5">
-          <MissionImport onSelect={choose} />
-          <MobileMissions onSelect={choose} />
-        </div>
+        <MobileMissions onSelect={choose} />
       </header>
       <aside className="mission-sidebar field-panel p-3 shadow-sm">
         <MissionList onSelect={choose} />
@@ -252,11 +249,11 @@ function MissionImport({
   }
 
   return (
-    <div className="relative">
+    <div className="grid gap-2">
       <Button
         ref={trigger}
         variant="secondary"
-        className="min-h-11 px-2.5 shadow-sm"
+        className="min-h-11"
         aria-disabled={reading}
         onClick={() => {
           if (!reading) input.current?.click();
@@ -281,7 +278,7 @@ function MissionImport({
         }}
       />
       {error && (
-        <div className="absolute inset-e-0 top-full z-20 mt-2 grid w-[min(16rem,65vw)] gap-2 rounded-md border bg-background p-3 text-sm text-foreground shadow-md">
+        <div className="grid gap-2 rounded-md border bg-background p-3 text-sm text-foreground">
           <p role="alert">{error}</p>
           <Button
             variant="outline"
@@ -348,7 +345,7 @@ function MobileMissions({
           </SheetClose>
         </div>
         <SheetDescription className="sr-only">
-          Open a saved mission or start a new mission.
+          Open a saved mission, start a new mission, or import a JSON file.
         </SheetDescription>
         <MissionList
           onSelect={(destination) => {
@@ -364,7 +361,10 @@ function MobileMissions({
 function MissionList({
   onSelect,
 }: {
-  onSelect: (destination: Destination, origin: HTMLButtonElement) => void;
+  onSelect: (
+    destination: Destination,
+    origin: HTMLButtonElement | null,
+  ) => void;
 }) {
   const { missions, mission } = useMissionPlanner();
   return (
@@ -409,6 +409,7 @@ function MissionList({
           ))}
         </ul>
       )}
+      <MissionImport onSelect={onSelect} />
     </nav>
   );
 }
