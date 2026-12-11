@@ -27,6 +27,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
 import { Item } from "@/components/ui/item";
 import {
   Sheet,
@@ -38,7 +39,6 @@ import {
 } from "@/components/ui/sheet";
 import { ConfirmationDialog } from "./ConfirmationDialog";
 import { MissionMap } from "./MissionMap";
-import { PlannerField } from "./PlannerField";
 import { WaypointEditor } from "./WaypointEditor";
 import { getMissionStatus, useMissionPlanner } from "./mission-planner";
 import type { Destination } from "./mission-planner";
@@ -96,6 +96,7 @@ function App() {
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canSave) return;
     setNameChecked(true);
     if (name.success) saveMission();
     else nameInput.current?.focus();
@@ -151,55 +152,79 @@ function App() {
               aria-label="Mission editor"
               className="mission-editor field-panel shadow-sm"
             >
-              <Button
-                type="button"
-                variant="ghost"
-                className="sticky top-0 z-10 w-full justify-between rounded-b-none border-b bg-background px-3 lg:hidden"
-                aria-expanded={!editorCollapsed}
-                aria-controls="mission-editor-content"
-                onClick={() => setEditorCollapsed(!editorCollapsed)}
+              <form
+                noValidate
+                onSubmit={save}
+                className="mission-editor-header"
+                data-collapsed={editorCollapsed}
               >
-                <span className="truncate">
-                  {mission.name.trim() || "Mission editor"}
-                </span>
-                <ChevronDown
-                  aria-hidden="true"
-                  className={editorCollapsed ? "rotate-180" : undefined}
+                <Input
+                  id="mission-name"
+                  ref={nameInput}
+                  required
+                  aria-label="Mission name"
+                  aria-invalid={nameError ? true : undefined}
+                  aria-describedby={
+                    nameError ? "mission-name-error" : undefined
+                  }
+                  className="mission-name-input h-11 px-2 text-base font-medium md:text-base"
+                  value={mission.name}
+                  onChange={(event) => rename(event.target.value)}
                 />
-              </Button>
+                <Button
+                  type="submit"
+                  disabled={!canSave}
+                  className="mission-save min-h-11"
+                >
+                  Save
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className={
+                    editorCollapsed
+                      ? "col-span-full w-full justify-between px-3 lg:hidden"
+                      : "size-11 lg:hidden"
+                  }
+                  aria-label={
+                    editorCollapsed ? undefined : "Collapse mission editor"
+                  }
+                  aria-expanded={!editorCollapsed}
+                  aria-controls="mission-editor-content"
+                  onClick={() => setEditorCollapsed(!editorCollapsed)}
+                >
+                  {editorCollapsed && (
+                    <span className="truncate">
+                      {mission.name.trim() || "Mission editor"}
+                    </span>
+                  )}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={editorCollapsed ? "rotate-180" : undefined}
+                  />
+                </Button>
+                {nameError && (
+                  <p
+                    id="mission-name-error"
+                    role="alert"
+                    className="mission-header-error col-span-full text-sm text-destructive"
+                  >
+                    {nameError}
+                  </p>
+                )}
+                {planner.error && planner.pending === null && (
+                  <p
+                    role="alert"
+                    className="mission-header-error col-span-full text-sm text-destructive"
+                  >
+                    {planner.error}
+                  </p>
+                )}
+              </form>
               <div
                 id="mission-editor-content"
                 className={editorCollapsed ? "hidden lg:block" : undefined}
               >
-                <div className="mission-editor-header">
-                  <form
-                    noValidate
-                    onSubmit={save}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"
-                  >
-                    <PlannerField
-                      label="Mission name"
-                      id="mission-name"
-                      ref={nameInput}
-                      required
-                      value={mission.name}
-                      error={nameError}
-                      onChange={(event) => rename(event.target.value)}
-                    />
-                    <Button
-                      type="submit"
-                      disabled={!canSave}
-                      className="col-start-2 mt-6 min-h-11 self-start"
-                    >
-                      Save
-                    </Button>
-                  </form>
-                  {planner.error && planner.pending === null && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {planner.error}
-                    </p>
-                  )}
-                </div>
                 <div className="grid gap-3 p-3">
                   <WaypointEditor key={mission.id} />
                   <div className="flex flex-wrap gap-2">
@@ -216,19 +241,28 @@ function App() {
                         exportMission({ ...mission, name: name.data });
                       }}
                     >
-                      <FileDown aria-hidden="true" />˝ Export JSON
+                      <FileDown aria-hidden="true" />
+                      Export JSON
                     </Button>
                     <ConfirmationDialog
-                      trigger={dirty ? (
-                        <Button type="button" variant="outline" className="min-h-11">
-                          <RotateCcw aria-hidden="true" />
-                          {resetLabel}
-                        </Button>
-                      ) : null}
+                      trigger={
+                        dirty ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-11"
+                          >
+                            <RotateCcw aria-hidden="true" />
+                            {resetLabel}
+                          </Button>
+                        ) : null
+                      }
                       title={`${resetLabel}?`}
-                      description={saved
-                        ? "Your unsaved edits will be discarded and the last saved version will be restored."
-                        : "Your unsaved edits will be discarded and the draft will be reset."}
+                      description={
+                        saved
+                          ? "Your unsaved edits will be discarded and the last saved version will be restored."
+                          : "Your unsaved edits will be discarded and the draft will be reset."
+                      }
                       actionLabel={resetLabel}
                       onConfirm={() => {
                         resetChanges();
