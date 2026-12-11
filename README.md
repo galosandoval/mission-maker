@@ -2,6 +2,9 @@
 
 Plan a walking mission by placing waypoints, reviewing the route, and saving the plan in your browser.
 
+## Run live
+`https://mission-maker-lime.vercel.app/`
+
 ## Run locally
 
 Use Node.js 24 and npm. From a fresh checkout, run:
